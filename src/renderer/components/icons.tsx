@@ -1,0 +1,32 @@
+const line = { viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+
+export const PenIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M4 16l1-4L13.500 3.500a1.800 1.800 0 0 1 2.600 0l.4.4a1.800 1.800 0 0 1 0 2.600L8 15zM12 5l3 3" />
+  </svg>
+)
+
+export const EraserIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M8 16.500L3.600 12.100a1.500 1.500 0 0 1 0-2.200l6.300-6.300a1.500 1.500 0 0 1 2.200 0l4.300 4.300a1.500 1.500 0 0 1 0 2.200L10 16.500zM6.700 6.800l6.500 6.500M8 16.500h8.500" />
+  </svg>
+)
+
+export const SelectIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M10 3.500c4 0 7 2.100 7 4.900s-3 4.900-7 4.900-7-2.100-7-4.900 3-4.900 7-4.900z" strokeDasharray="2.700 2.600" />
+    <path d="M5.800 12.600c-1.300 1-1.100 2.800.7 3.900" />
+  </svg>
+)
+
+export const UndoIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M7 4L3.500 7.500 7 11M4 7.500h8a4.500 4.500 0 0 1 0 9H8" />
+  </svg>
+)
+
+export const PlusIcon = () => (
+  <svg className="icon" {...line} strokeWidth={1.6}>
+    <path d="M10 4.500v11M4.500 10h11" />
+  </svg>
+)

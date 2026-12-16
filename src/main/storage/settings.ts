@@ -1,0 +1,67 @@
+import { randomUUID } from 'node:crypto'
+import { open, readFile, rename, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import { z } from 'zod'
+
+export async function atomicWrite(path: string, data: string | Uint8Array) {
+  const tmp = path + '.' + randomUUID() + '.tmp'
+  const file = await open(tmp, 'wx', 0o600)
+  try {
+    try {
+      await file.writeFile(data)
+      await file.sync()
+    } finally {
+      await file.close()
+    }
+    await rename(tmp, path)
+  } catch (error) {
+    await unlink(tmp).catch(() => {})
+    throw error
+  }
+}
+
+export async function readJson(file: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(file, 'utf8'))
+  } catch (error) {
+    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
+const schema = z.object({
+  last: z.uuid().nullable().catch(null),
+  mode: z.enum(['socratic', 'partner']).catch('socratic'),
+  model: z.string().catch('gemini-4-neon'),
+  effort: z.string().catch('low'),
+  bounds: z
+    .object({ x: z.int(), y: z.int(), width: z.int().positive(), height: z.int().positive() })
+    .optional()
+    .catch(undefined)
+})
+type Preferences = z.infer<typeof schema>
+
+export class Settings {
+  value = schema.parse({})
+  private writing = Promise.resolve()
+  private path: string
+  constructor(root: string) {
+    this.path = join(root, 'settings.json')
+  }
+
+  async load() {
+    const result = schema.safeParse(await readJson(this.path))
+    if (result.success) this.value = result.data
+  }
+
+  update(change: Partial<Preferences>) {
+    this.value = { ...this.value, ...change }
+    const data = JSON.stringify(this.value)
+    const save = () => atomicWrite(this.path, data)
+    this.writing = this.writing.then(save, save)
+    return this.writing
+  }
+  drain() {
+    return this.writing
+  }
+}

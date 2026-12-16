@@ -1,0 +1,86 @@
+import type { Placement, Rect } from '../../shared/types'
+import { bottom, contains, grow, overlaps, right, union } from './geometry'
+
+/** Clear space kept around everything already on the board. */
+const PADDING = 28
+const STEP = 40
+const BELOW = 48
+const BESIDE = 64
+/** How much a drawing may shrink to stay in view. */
+const SCALES = [1, 0.85, 0.7]
+
+export interface Room {
+  /** The visible board, minus the top row. */
+  view: Rect
+  /** Boxes around everything on the board. */
+  marks: readonly Rect[]
+  /** The card, in board coordinates. It can move, but nothing should arrive underneath it. */
+  card: Rect | null
+}
+
+export interface Spot {
+  x: number
+  y: number
+  scale: number
+}
+
+type Size = { width: number; height: number }
+
+/**
+ * Finds where a drawing goes. It stays in view whenever there is room, because the board never
+ * pans by itself. Only a full page sends it below the work.
+ */
+export function findSpot(size: Size, placement: Placement, room: Room): Spot {
+  const view = grow(room.view, -PADDING / 2)
+  const inView = room.marks.filter((m) => overlaps(m, room.view))
+  const work = union(inView)
+  const clear = (r: Rect): boolean =>
+    !room.marks.some((m) => overlaps(grow(m, PADDING), r)) && !(room.card && overlaps(grow(room.card, PADDING / 2), r))
+
+  for (const scale of SCALES) {
+    const fit = { width: size.width * scale, height: size.height * scale }
+    const wish = wishFor(placement, fit, room.view, work)
+    const found = sweep(wish, fit, placement === 'right_of_work' ? 'right' : 'down', (r) => contains(view, r), clear) ?? nearest(wish, fit, view, clear)
+    if (found) return { ...found, scale }
+  }
+
+  const all = union(room.marks)
+  return { x: work?.x ?? room.view.x, y: (all ? bottom(all) : room.view.y) + BELOW, scale: 1 }
+}
+
+function wishFor(placement: Placement, size: Size, view: Rect, work: Rect | null): { x: number; y: number } {
+  if (typeof placement === 'object') return placement
+  if (!work || placement === 'center_viewport') {
+    return { x: view.x + (view.width - size.width) / 2, y: view.y + (view.height - size.height) / 2 }
+  }
+  if (placement === 'right_of_work') return { x: right(work) + BESIDE, y: Math.max(work.y, view.y + PADDING) }
+  return { x: work.x, y: bottom(work) + BELOW }
+}
+
+/** Steps away from the work until there is clear paper. */
+function sweep(from: { x: number; y: number }, size: Size, way: 'down' | 'right', visible: (r: Rect) => boolean, clear: (r: Rect) => boolean) {
+  const spot = { ...from }
+  for (;;) {
+    const box = { ...spot, ...size }
+    if (!visible(box)) return null
+    if (clear(box)) return spot
+    if (way === 'down') spot.y += STEP
+    else spot.x += STEP
+  }
+}
+
+/** The clear spot in view closest to where it wanted to go. */
+function nearest(wish: { x: number; y: number }, size: Size, view: Rect, clear: (r: Rect) => boolean) {
+  let best: { x: number; y: number } | null = null
+  let least = Infinity
+  for (let y = view.y; y + size.height <= bottom(view); y += STEP / 2) {
+    for (let x = view.x; x + size.width <= right(view); x += STEP / 2) {
+      const away = Math.hypot(x - wish.x, y - wish.y)
+      if (away < least && clear({ x, y, ...size })) {
+        best = { x, y }
+        least = away
+      }
+    }
+  }
+  return best
+}

@@ -1,0 +1,100 @@
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { atomicWrite } from '../storage/settings'
+
+const canvasArgs = z.object({
+  ServerName: z.literal('inkshell-canvas'),
+  ToolName: z.enum([
+    'canvas_highlight',
+    'canvas_inspect',
+    'canvas_insert_math',
+    'canvas_insert_svg',
+    'canvas_insert_elements',
+    'canvas_remove'
+  ])
+})
+
+const permission = z.object({
+  toolCall: z.object({ name: z.string(), args: z.unknown(), rawInput: z.unknown().optional() }),
+  options: z.array(z.object({ kind: z.string(), optionId: z.string() }))
+})
+
+export function decidePermission(params: unknown, active: boolean) {
+  const parsed = permission.safeParse(params)
+  if (parsed.success) {
+    const { toolCall, options } = parsed.data
+    const args = canvasArgs.safeParse(toolCall.args)
+    const raw = canvasArgs.safeParse(toolCall.rawInput ?? toolCall.args)
+    const safe =
+      active &&
+      toolCall.name === 'call_mcp_tool' &&
+      args.success &&
+      raw.success &&
+      args.data.ToolName === raw.data.ToolName
+    const option = options.find((o) => o.kind === (safe ? 'allow_once' : 'reject_once'))
+    if (option) return { outcome: { outcome: 'selected', optionId: option.optionId } }
+  }
+  return { outcome: { outcome: 'cancelled' } }
+}
+
+// Failed setup is also a shutdown boundary. Wait for siblings to finish
+// renaming or cleaning their temporary files before returning an error.
+async function complete(writes: Promise<unknown>[]) {
+  const results = await Promise.allSettled(writes)
+  const failure = results.find((result) => result.status === 'rejected')
+  if (failure) throw failure.reason
+}
+
+// agy uses the macOS keychain for login. Give it a private customization and
+// conversation directory, isolated from the user's coding agent and plugins.
+export async function prepareProfile(root: string) {
+  const cwd = join(root, 'agent-cwd')
+  const profile = join(root, 'tutor-profile')
+  const config = join(profile, 'config')
+  const cli = join(profile, 'antigravity-cli')
+  await complete(
+    [cwd, join(config, 'agents'), cli].map((dir) => mkdir(dir, { recursive: true, mode: 0o700 }))
+  )
+  await complete([
+    atomicWrite(
+      join(config, 'agents', 'inkshell.md'),
+      `---
+name: inkshell
+description: Inkshell study tutor
+mainAgent: true
+excludeDefaultComponents: true
+inheritMcp: true
+tools: []
+---
+# Instructions
+`
+    ),
+    atomicWrite(
+      join(cli, 'settings.json'),
+      JSON.stringify({
+        permissions: {
+          deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)'],
+          ask: ['mcp(inkshell-canvas/*)']
+        }
+      })
+    ),
+    // These helpers remain in agy's toolset even with tools: []. They may
+    // execute without a permission request, so reject before execution too.
+    atomicWrite(
+      join(config, 'hooks.json'),
+      JSON.stringify({
+        inkshell: {
+          PreToolUse: [
+            {
+              matcher:
+                '^(manage_task|list_resources|read_resource|run_command|view_file|write_to_file|invoke_subagent|read_url_content)$',
+              hooks: [{ type: 'command', command: `echo '{"decision":"deny","reason":"Canvas only"}'` }]
+            }
+          ]
+        }
+      })
+    )
+  ])
+  return { cwd, profile }
+}

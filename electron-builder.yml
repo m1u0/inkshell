@@ -1,0 +1,13 @@
+appId: app.inkshell.desktop
+productName: Inkshell
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+mac:
+  category: public.app-category.education
+  icon: resources/icon.icns
+  # Signed for this Mac only. Giving the app to others needs a Developer ID.
+  identity: '-'
+  hardenedRuntime: false

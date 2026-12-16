@@ -1,0 +1,379 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { join, parse } from 'node:path'
+import { z } from 'zod'
+import { notebookIdSchema, previewSchema, sceneSchema, renameNotebookSchema } from '../../shared/schemas'
+import type { Message, Notebook, NotebookSummary, RenameNotebook, SaveNotebook } from '../../shared/types'
+import { memorySchema, type Memory } from '../acp/context'
+import { Settings, atomicWrite, readJson } from './settings'
+
+const metaSchema = z.object({
+  id: notebookIdSchema,
+  title: z.string().min(1),
+  named: z.boolean(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  preview: previewSchema.nullable().default(null),
+  acpSessionId: z.string().nullable().default(null),
+  scroll: z.object({ x: z.number(), y: z.number() }).default({ x: 0, y: 0 })
+})
+type Meta = z.infer<typeof metaSchema>
+const messageSchema = z.object({
+  id: z.string(),
+  author: z.enum(['student', 'tutor']),
+  text: z.string(),
+  createdAt: z.number()
+})
+const emptyScene = JSON.stringify({
+  type: 'excalidraw',
+  version: 2,
+  source: 'Inkshell',
+  elements: [],
+  appState: {},
+  files: {}
+})
+
+// JSON.parse already constructed every value. Check the same file envelope as
+// sceneSchema without copying every stroke and its properties a second time.
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isScene(value: unknown) {
+  return (
+    record(value) &&
+    value.type === 'excalidraw' &&
+    value.version === 2 &&
+    typeof value.source === 'string' &&
+    Array.isArray(value.elements) &&
+    value.elements.every(record) &&
+    record(value.appState) &&
+    record(value.files) &&
+    Object.values(value.files).every(record)
+  )
+}
+
+async function readDocument(path: string) {
+  let bytes: Buffer
+  try {
+    bytes = await readFile(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw error
+  }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return { bytes, text, value: JSON.parse(text) as unknown }
+  } catch {
+    return { bytes, text: '', value: null }
+  }
+}
+
+function summary({ id, title, named, createdAt, updatedAt, preview }: Meta): NotebookSummary {
+  return { id, title, named, createdAt, updatedAt, preview }
+}
+
+export function titleFrom(text: string) {
+  const sentence = text.trim().split(/(?:[.?!。！？]+(?=\s|$)|\n)/u)[0]!
+  const title = sentence
+    .split(/\s+/)
+    .slice(0, 6)
+    .join(' ')
+    .slice(0, 200)
+    .replace(/[\p{P}\s]+$/u, '')
+  return title.replace(/\p{L}/u, (letter) => letter.toUpperCase())
+}
+
+export class Sessions {
+  readonly settings: Settings
+  private readonly root: string
+  private readonly removed: string
+  private readonly books = new Map<string, Meta>()
+  private readonly recoverable = new Set<string>()
+  private tail = Promise.resolve()
+  private inspected = new Set<string>()
+  private unsaved = new Map<string, unknown>()
+  onRecovered = (_path: string) => {}
+  onChanged = (_list: NotebookSummary[]) => {}
+
+  constructor(
+    root: string,
+    private trash: (path: string) => Promise<void>
+  ) {
+    this.root = join(root, 'sessions')
+    this.removed = join(root, 'removed')
+    this.settings = new Settings(root)
+  }
+
+  // Serialize complete mutations, including their metadata updates and directory moves.
+  private queue<T>(job: () => Promise<T>) {
+    const next = this.tail.then(job)
+    this.tail = next.then(
+      () => {},
+      () => {}
+    )
+    return next
+  }
+
+  private path(id: string, file: string) {
+    return join(this.root, notebookIdSchema.parse(id), file)
+  }
+
+  private get(id: string) {
+    const meta = this.books.get(id)
+    if (!meta) throw new Error('Notebook unavailable')
+    return meta
+  }
+
+  async emptyTrash() {
+    for (const entry of await readdir(this.removed, { withFileTypes: true })) {
+      if (entry.isDirectory() && notebookIdSchema.safeParse(entry.name).success)
+        await this.trash(join(this.removed, entry.name)).catch(console.error)
+    }
+  }
+
+  // Never replace a damaged document unless its exact original bytes have
+  // been saved separately. Repair the working file so recovery runs once.
+  private async repair(path: string, bytes: Buffer, replacement: string) {
+    const { dir, name, ext } = parse(path)
+    const copy = join(dir, name + '.damaged-' + Date.now() + '-' + randomUUID() + ext)
+    await writeFile(copy, bytes, { flag: 'wx', mode: 0o600, flush: true })
+    await atomicWrite(path, replacement)
+    this.onRecovered(copy)
+  }
+
+  private async readMeta(id: string) {
+    const path = this.path(id, 'meta.json')
+    const file = await readDocument(path)
+    const parsed = metaSchema.safeParse(file?.value)
+    if (parsed.success && parsed.data.id === id) return parsed.data
+    const value = record(file?.value) ? file.value : {}
+    const recovered = metaSchema.parse({
+      id,
+      title: 'Recovered notebook',
+      named: true,
+      createdAt: 0,
+      updatedAt: 0
+    })
+    for (const key of [
+      'title',
+      'named',
+      'createdAt',
+      'updatedAt',
+      'preview',
+      'scroll',
+      'acpSessionId'
+    ] as const) {
+      const field = metaSchema.shape[key].safeParse(value[key])
+      if (field.success) Object.assign(recovered, { [key]: field.data })
+    }
+    if (file) await this.repair(path, file.bytes, JSON.stringify(recovered))
+    return recovered
+  }
+
+  async init() {
+    for (const dir of [this.root, this.removed]) await mkdir(dir, { recursive: true, mode: 0o700 })
+    await this.settings.load()
+    await this.emptyTrash()
+    for (const entry of await readdir(this.root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !notebookIdSchema.safeParse(entry.name).success) continue
+      try {
+        this.books.set(entry.name, await this.readMeta(entry.name))
+      } catch (error) {
+        console.error(error)
+      }
+    }
+    if (!this.books.size) await this.create()
+  }
+
+  list() {
+    return [...this.books.values()].sort((a, b) => b.updatedAt - a.updatedAt).map(summary)
+  }
+
+  get current() {
+    const last = this.settings.value.last
+    return last && this.books.has(last) ? last : this.list()[0]!.id
+  }
+
+  private async commit(meta: Meta, notify = true) {
+    await atomicWrite(this.path(meta.id, 'meta.json'), JSON.stringify(meta))
+    this.books.set(meta.id, meta)
+    if (notify) this.onChanged(this.list())
+  }
+
+  private async blank(): Promise<Notebook> {
+    const id = randomUUID()
+    const now = Date.now()
+    const meta = metaSchema.parse({ id, title: 'New notebook', named: false, createdAt: now, updatedAt: now })
+    await mkdir(this.path(id, ''), { mode: 0o700 })
+    await atomicWrite(this.path(id, 'scene.excalidraw'), emptyScene)
+    this.inspected.add(id)
+    await atomicWrite(this.path(id, 'messages.json'), '[]')
+    await this.commit(meta)
+    await this.settings.update({ last: id })
+    return { ...summary(meta), scroll: meta.scroll, messages: [], scene: null, activeTurn: null }
+  }
+
+  create() {
+    return this.queue(() => this.blank())
+  }
+
+  private async messages(id: string) {
+    const path = this.path(id, 'messages.json')
+    const file = await readDocument(path)
+    if (!file) return []
+    const messages: Message[] = []
+    const data = file.value
+    if (Array.isArray(data))
+      for (const item of data) {
+        const parsed = messageSchema.safeParse(item)
+        if (parsed.success) messages.push(parsed.data)
+      }
+    if (!Array.isArray(data) || data.length !== messages.length)
+      await this.repair(path, file.bytes, JSON.stringify(messages))
+    return messages
+  }
+
+  private async scene(id: string) {
+    const path = this.path(id, 'scene.excalidraw')
+    const file = await readDocument(path)
+    if (!file) return null
+    if (!isScene(file.value)) {
+      await this.repair(path, file.bytes, emptyScene)
+      this.inspected.add(id)
+      return null
+    }
+    this.inspected.add(id)
+    return file.text === emptyScene ? null : file.text
+  }
+
+  open(id?: string) {
+    return this.queue(async (): Promise<Notebook> => {
+      const meta = this.get(id ?? this.current)
+      const scene = await this.scene(meta.id)
+      const messages = await this.messages(meta.id)
+      await this.settings.update({ last: meta.id })
+      return {
+        ...summary(meta),
+        scroll: meta.scroll,
+        messages,
+        activeTurn: null,
+        scene
+      }
+    })
+  }
+
+  rename(request: RenameNotebook) {
+    return this.queue(async () => {
+      const { notebookId, title } = renameNotebookSchema.parse(request)
+      const meta = { ...this.get(notebookId), title, named: true, updatedAt: Date.now() }
+      await this.commit(meta)
+      return summary(meta)
+    })
+  }
+
+  save({ notebookId, scene, scroll, preview }: SaveNotebook) {
+    return this.queue(async () => {
+      const meta = this.get(notebookId)
+      try {
+        sceneSchema.parse(JSON.parse(scene))
+        if (!this.inspected.has(notebookId)) await this.scene(notebookId)
+        await atomicWrite(this.path(meta.id, 'scene.excalidraw'), scene)
+        this.inspected.add(notebookId)
+        await this.commit({ ...meta, scroll, preview, updatedAt: Date.now() })
+        this.unsaved.delete(notebookId)
+      } catch (error) {
+        // A later read or metadata write cannot make this board safe to close.
+        this.unsaved.set(notebookId, error)
+        throw error
+      }
+    })
+  }
+
+  drawing(id: string) {
+    return this.queue(async () => {
+      const data = await readFile(this.path(this.get(id).id, 'scene.excalidraw'), 'utf8')
+      sceneSchema.parse(JSON.parse(data))
+      return data
+    })
+  }
+
+  append(id: string, message: Message, memory?: Memory) {
+    return this.queue(async () => {
+      const meta = this.get(id)
+      const [messages, observations] = await Promise.all([
+        this.messages(id),
+        message.author === 'student' ? readJson(this.path(id, 'seen.json')) : null
+      ])
+      const existing = messages.find((m) => m.id === message.id)
+      if (existing && (existing.text !== message.text || existing.author !== message.author))
+        throw new Error('Message ID already in use')
+      if (!existing) {
+        messages.push(message)
+        await atomicWrite(this.path(id, 'messages.json'), JSON.stringify(messages))
+      }
+      const title = !meta.named && message.author === 'student' && titleFrom(message.text)
+      // A lost observation cache costs another capture, never a saved reply.
+      await Promise.all([
+        this.commit({ ...meta, ...(title ? { title, named: true } : {}), updatedAt: Date.now() }),
+        memory && atomicWrite(this.path(id, 'seen.json'), JSON.stringify(memory)).catch(console.error)
+      ])
+      return {
+        sessionId: meta.acpSessionId,
+        history: messages.filter((m) => m.id !== message.id),
+        memory: observations ? memorySchema.safeParse(observations).data : undefined
+      }
+    })
+  }
+
+  get lastSession() {
+    const { mode, model, effort } = this.settings.value
+    return { key: this.current, id: this.get(this.current).acpSessionId, mode, model, effort }
+  }
+
+  setSession(id: string, acpSessionId: string) {
+    return this.queue(() => this.commit({ ...this.get(id), acpSessionId }, false))
+  }
+
+  remove(id: string) {
+    return this.queue(async () => {
+      this.get(id)
+      const current = this.current
+      if (this.books.size === 1) await this.blank()
+      await rename(this.path(id, ''), join(this.removed, id))
+      this.books.delete(id)
+      this.inspected.delete(id)
+      this.unsaved.delete(id)
+      this.recoverable.add(id)
+      if (current === id) await this.settings.update({ last: this.current })
+      this.onChanged(this.list())
+    })
+  }
+
+  restore(id: string) {
+    return this.queue(async () => {
+      if (!this.recoverable.has(id)) throw new Error('No such removed notebook')
+      const source = join(this.removed, id)
+      const destination = this.path(id, '')
+      await rename(source, destination)
+      const meta = await this.readMeta(id).catch(async (error) => {
+        await rename(destination, source)
+        throw error
+      })
+      this.books.set(id, meta)
+      this.recoverable.delete(id)
+      this.onChanged(this.list())
+      return summary(meta)
+    })
+  }
+
+  discardFailedSave(id: string) {
+    this.unsaved.delete(id)
+  }
+
+  async drain() {
+    await this.tail
+    await this.settings.drain()
+    if (this.unsaved.size) throw this.unsaved.values().next().value
+  }
+}

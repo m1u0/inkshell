@@ -1,0 +1,215 @@
+/**
+ * Validation schemas for everything that crosses the process boundary.
+ * Main validates what it receives from the renderer and from the tutor's tool calls.
+ */
+import { z } from 'zod'
+
+const finite = z.number().finite()
+
+/** Board coordinates (Excalidraw scene units). The board is always at 100%, so 1 unit is 1 CSS px. */
+export const pointSchema = z.tuple([finite, finite])
+
+export const rectSchema = z.object({
+  x: finite,
+  y: finite,
+  width: finite.nonnegative(),
+  height: finite.nonnegative()
+})
+
+export const pngSchema = z.object({
+  /** Raw PNG bytes. */
+  data: z.instanceof(Uint8Array),
+  /** Pixel size of the image. */
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  /** The part of the board the image shows. */
+  area: rectSchema
+})
+
+/**
+ * One thing on the board. Strokes are single marks; a tutor drawing made of several elements
+ * appears once per element, sharing an objectId.
+ */
+export const boardMarkSchema = z.object({
+  /** Stable for the life of the mark. */
+  id: z.string(),
+  /** Goes up whenever the mark changes. */
+  version: z.number().int(),
+  author: z.enum(['student', 'tutor']),
+  kind: z.enum(['ink', 'math', 'svg', 'elements', 'highlight', 'other']),
+  bounds: rectSchema,
+  /** When it was drawn or last changed, in ms since 1970. */
+  changedAt: finite,
+  /** The student's pen color, for ink. */
+  color: z.enum(['ink', 'blue', 'red']).nullable(),
+  /** Set on tutor marks. */
+  objectId: z.string().nullable(),
+  label: z.string().nullable()
+})
+
+/** Everything on the board right now, as facts rather than pixels. Main decides what the tutor needs to see of it. */
+export const boardStateSchema = z.object({
+  /** The part of the board the student can see. */
+  viewport: rectSchema,
+  marks: z.array(boardMarkSchema)
+})
+
+/** The loop the student drew while answering. It goes with the words, then leaves the board. Not among the marks. */
+export const pointingSchema = z.object({
+  bounds: rectSchema,
+  path: z.array(pointSchema).min(3).max(400)
+})
+
+export const notebookIdSchema = z.uuid()
+
+export const turnRequestSchema = z.object({
+  /** Made by the renderer. Also the id of the student's message; sending it again is a retry, not a new message. */
+  turnId: z.uuid(),
+  notebookId: notebookIdSchema,
+  text: z.string().trim().min(1).max(200_000),
+  board: boardStateSchema,
+  pointing: pointingSchema.nullable()
+})
+
+/** The contents of a standard .excalidraw file. Elements stay opaque to main. */
+export const sceneSchema = z.object({
+  type: z.literal('excalidraw'),
+  version: z.literal(2),
+  source: z.string(),
+  elements: z.array(z.record(z.string(), z.unknown())),
+  appState: z.record(z.string(), z.unknown()),
+  files: z.record(z.string(), z.record(z.string(), z.unknown()))
+})
+
+/** A tiny drawing of the student's ink for the notebook list: one SVG path and its viewBox. */
+export const previewSchema = z.object({
+  viewBox: z.string().max(100),
+  path: z.string().max(200_000)
+})
+
+export const saveNotebookSchema = z.object({
+  notebookId: notebookIdSchema,
+  /** A whole .excalidraw file as text. Crossing as text keeps a full board from stalling the pen. */
+  scene: z.string().min(2),
+  scroll: z.object({ x: finite, y: finite }),
+  preview: previewSchema.nullable()
+})
+
+export const renameNotebookSchema = z.object({
+  notebookId: notebookIdSchema,
+  title: z.string().trim().min(1).max(200)
+})
+
+export const placementSchema = z.union([
+  z.enum(['below_work', 'right_of_work', 'center_viewport']),
+  z.object({ x: finite, y: finite })
+])
+
+/** Ink is the student's own black. Mark is the tutor's amber. There is no other choice. */
+export const elementColorSchema = z.enum(['ink', 'mark'])
+
+/**
+ * The strict subset of Excalidraw skeletons the tutor may draw.
+ * Coordinates are relative to each other; `placement` decides where the group lands.
+ */
+export const elementSkeletonSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.enum(['rectangle', 'ellipse', 'diamond']),
+    x: finite,
+    y: finite,
+    width: finite.positive().max(4000),
+    height: finite.positive().max(4000),
+    label: z.string().max(200).optional(),
+    color: elementColorSchema.optional(),
+    dashed: z.boolean().optional()
+  }),
+  z.object({
+    type: z.enum(['line', 'arrow']),
+    x: finite,
+    y: finite,
+    /** Offsets from x, y. The first is normally [0, 0]. */
+    points: z.array(pointSchema).min(2).max(200),
+    label: z.string().max(200).optional(),
+    color: elementColorSchema.optional(),
+    dashed: z.boolean().optional()
+  }),
+  z.object({
+    type: z.literal('text'),
+    x: finite,
+    y: finite,
+    text: z.string().min(1).max(500),
+    fontSize: finite.min(12).max(48).optional(),
+    color: elementColorSchema.optional()
+  })
+])
+
+/** Work main asks the renderer to do on the live board, usually on behalf of a tutor tool call. */
+export const canvasCommandSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('capture'),
+    /** What to show: the visible board, everything with a small margin, or an exact part. */
+    area: z.union([z.enum(['viewport', 'full']), rectSchema]),
+    /** Longest edge of the image in pixels. Never more than 2 pixels per board unit. Default 1600. */
+    maxEdge: z.number().int().min(64).max(3072).optional(),
+    /** Ids of marks to draw faintly, so the others stand out. They stay readable. */
+    faint: z.array(z.string()).optional(),
+    /** A loop to draw on top, the way the student sees it: dashed, with a light fill. */
+    loop: z.array(pointSchema).optional()
+  }),
+  z.object({
+    type: z.literal('insert-svg'),
+    objectId: z.string(),
+    kind: z.enum(['math', 'svg']),
+    /** Sanitized, standalone SVG with a viewBox and explicit colors (never currentColor). */
+    svg: z.string(),
+    /** Natural size on the board. */
+    width: finite.positive(),
+    height: finite.positive(),
+    label: z.string().nullable(),
+    /** The LaTeX or SVG the tutor wrote. */
+    source: z.string(),
+    placement: placementSchema
+  }),
+  z.object({
+    type: z.literal('insert-elements'),
+    objectId: z.string(),
+    elements: z.array(elementSkeletonSchema).min(1).max(200),
+    label: z.string().nullable(),
+    placement: placementSchema
+  }),
+  z.object({
+    type: z.literal('highlight'),
+    objectId: z.string(),
+    target: rectSchema,
+    style: z.enum(['box', 'underline', 'circle']),
+    label: z.string().nullable()
+  }),
+  z.object({
+    type: z.literal('remove'),
+    objectId: z.string()
+  })
+])
+
+export const canvasFailureSchema = z.object({
+  ok: z.literal(false),
+  /** Written for the tutor, so it can correct itself. */
+  message: z.string(),
+  code: z.enum(['notebook-closed', 'not-found', 'not-yours', 'invalid', 'failed'])
+})
+
+export const canvasResultSchema = z.union([
+  /** `image` is null when the area is empty. `board` is the state the image shows. */
+  z.object({ ok: z.literal(true), type: z.literal('capture'), image: pngSchema.nullable(), board: boardStateSchema }),
+  z.object({
+    ok: z.literal(true),
+    type: z.literal('placed'),
+    objectId: z.string(),
+    elementIds: z.array(z.string()),
+    bounds: rectSchema
+  }),
+  z.object({ ok: z.literal(true), type: z.literal('removed'), objectId: z.string() }),
+  canvasFailureSchema
+])
+
+/** Renderer's answer to one canvas request. */
+export const canvasReplySchema = z.object({ requestId: z.string(), result: canvasResultSchema })

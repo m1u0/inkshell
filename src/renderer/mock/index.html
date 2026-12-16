@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Inkshell (mock tutor)</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { installMock } from './backend.ts'
+      installMock()
+      await import('../main.tsx')
+    </script>
+  </body>
+</html>

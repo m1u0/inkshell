@@ -1,0 +1,162 @@
+/* Every color, size, radius, shadow and timing in the interface. Taken from the Spec board. */
+
+:root {
+  color-scheme: light dark;
+
+  /* What the board stores, in light and dark alike. Dark mode recolors the canvas with
+     the matrix in canvas/DarkInk.tsx, so a saved notebook never depends on the theme. */
+  --board-paper: #f7f6f2;
+  --board-ink: #1e222b;
+  --board-blue: #2b5cc4;
+  --board-red: #b9382f;
+  --board-mark: #c07a00;
+  --board-wash: rgba(232, 160, 20, 0.17);
+  --board-soft: rgba(30, 34, 43, 0.09);
+
+  /* Color. One paper, one card, one ink with one quieter step, and one wash in three strengths.
+     Nothing here is a near copy of anything else; reuse before adding. */
+  --paper: #f7f6f2;
+  --card: #fdfdfc;
+  --ink: #1e222b;
+  --quiet: #62676f;
+  --off: #b3b5b8;
+  --dot: rgba(30, 34, 43, 0.14);
+  --hover: rgba(30, 34, 43, 0.05);
+  --wash: rgba(30, 34, 43, 0.09);
+  --press: rgba(30, 34, 43, 0.14);
+  --pen-blue: #2b5cc4;
+  --pen-red: #b9382f;
+  --shadow: 0 0 0 0.5px rgba(30, 34, 43, 0.11), 0 1px 2px rgba(30, 34, 43, 0.045), 0 4px 16px rgba(30, 34, 43, 0.05);
+  --canvas-filter: none;
+
+  /* Type */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+  --tracking: -0.006em;
+  --text-talk: 17px;
+  --leading-talk: 26px;
+  --tracking-talk: -0.014em;
+  --text-row: 14px;
+  --leading-row: 19px;
+  --text-small: 13px;
+  --leading-small: 18px;
+  --weight-medium: 500;
+  --math-scale: 1.12;
+  --code-scale: 0.88em;
+
+  /* Space */
+  --edge: 14px;
+  --gap: 8px;
+  --row-top: 7px;
+  --row-height: 28px;
+  --row-bottom: 42px;
+  --title-left: 84px; /* The window buttons end at 74. */
+  --title-max: 260px;
+  --title-clear: 209px;
+  --top-reach: 64px;
+  --drag-strip: 14px;
+  --dot-gap: 24px;
+  --dot-size: 1px;
+  --dot-edge: 1.35px;
+  --title-pad: 12px;
+  --reach: 6px;
+  --rise: 4px;
+
+  /* Parts */
+  --tool-width: 40px;
+  --tool-gap: 2px;
+  --icon: 17px;
+  --card-width: 348px;
+  --card-radius: 22px;
+  --card-pad-y: 12px;
+  --card-pad-x: 16px;
+  --card-max: 62vh;
+  --paragraph: 10px;
+  --indent: 1.2em;
+  --reply-gap: 8px;
+  --reply-rows: 9;
+  --menu-pad: 6px;
+  --menu-gap: 4px;
+  --list-width: 320px;
+  --list-row: 66px;
+  --list-row-radius: 16px;
+  --list-row-pad: 8px;
+  --list-row-gap: 12px;
+  --page-width: 70px;
+  --page-height: 50px;
+  --page-radius: 8px;
+  --page-ink: 5;
+  --list-words: calc(var(--list-row-pad) + var(--page-width) + var(--list-row-gap));
+  --pill: 32px;
+  --pill-pad: 16px;
+  --icon-pill-left: 8px;
+  --icon-pill-gap: 6px;
+  --icon-pill-right: 14px;
+  --icon-large: 18px;
+  --link-pad: 8px;
+  --link-rise: 1px;
+  --link-radius: 10px;
+  --field: 26px;
+  --pen-menu: 40px;
+  --swatch: 14px;
+  --swatch-line: 16px;
+  --swatch-fine: 2px;
+  --swatch-medium: 3.5px;
+  --swatch-bold: 6px;
+  --divider: 1px;
+  --divider-height: 16px;
+  --divider-gap: 5px;
+  --activity-icon: 22px;
+  --activity-gap: 8px;
+  --activity-stroke: 1.5;
+  --nib: 7px;
+  --loop-stroke: 1.5px;
+  --focus-ring: 2px;
+
+  /* Pen widths on the board */
+  --pen-fine: 2.4px;
+  --pen-medium: 3.2px;
+  --pen-bold: 4.6px;
+
+  /* Timing */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-hover: 120ms;
+  --t-in: 180ms;
+  --t-page: 160ms;
+  --t-chrome: 260ms;
+  --t-mark: 260ms;
+  --t-card-out: 110ms;
+  --t-card-in: 220ms;
+  --t-card-snap: 320ms;
+  --t-redraw: 2600ms;
+  --t-activity: 900ms;
+  --t-word: 55ms;
+  --t-catch: 2200ms;
+  --t-send: 2600ms;
+  --t-pen-rest: 1000ms;
+  --t-straighten: 420ms;
+  --t-recent-loop: 15000ms;
+  --t-save: 1500ms;
+
+  /* Distances the pen is measured by */
+  --near: 26px;
+  --let-go: 40px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17181b;
+    --card: #1d1e22;
+    --ink: #ecedef;
+    --quiet: #a0a5ae;
+    --off: #565a61;
+    --dot: rgba(255, 255, 255, 0.085);
+    --hover: rgba(255, 255, 255, 0.06);
+    --wash: rgba(255, 255, 255, 0.11);
+    --press: rgba(255, 255, 255, 0.17);
+    --pen-blue: #8fb2ff;
+    --pen-red: #ff9c92;
+    --shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.24), 0 6px 20px rgba(0, 0, 0, 0.24);
+    --canvas-filter: url(#dark-ink);
+  }
+}

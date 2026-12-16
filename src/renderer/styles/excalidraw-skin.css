@@ -1,0 +1,49 @@
+/* Excalidraw is only ink here. Its own interface is hidden but stays mounted, because
+   canvas/history.ts presses its undo and redo buttons. */
+
+.board .excalidraw {
+  --ui-font: var(--font);
+  background: none;
+}
+
+.board .excalidraw .layer-ui__wrapper,
+.board .excalidraw .App-menu,
+.board .excalidraw .App-bottom-bar,
+.board .excalidraw .App-toolbar-content,
+.board .excalidraw .welcome-screen-center,
+.board .excalidraw .Toast,
+.board .excalidraw .context-menu {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.board .excalidraw .layer-ui__wrapper *,
+.board .excalidraw .App-bottom-bar * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.board .excalidraw canvas {
+  filter: var(--canvas-filter);
+}
+
+.board[data-tool='pen'] .excalidraw canvas {
+  cursor: none !important;
+}
+
+.board[data-tool='select'] .excalidraw canvas,
+.board[data-tool='eraser'] .excalidraw canvas {
+  cursor: crosshair !important;
+}
+
+.board .board-canvas[data-pan='ready'] .excalidraw canvas {
+  cursor: grab !important;
+}
+
+.board .board-canvas[data-pan='dragging'] .excalidraw canvas {
+  cursor: grabbing !important;
+}
+
+.board .excalidraw .SVGLayer path {
+  fill: var(--wash);
+}

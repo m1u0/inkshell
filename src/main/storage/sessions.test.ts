@@ -1,0 +1,196 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+import { Sessions, titleFrom } from './sessions'
+import type { Message, SaveNotebook } from '../../shared/types'
+
+let root: string
+let store: Sessions
+let id: string
+const trash = vi.fn(async (_path: string) => {})
+const path = (file: string) => join(root, 'sessions', id, file)
+const message = (): Message => ({
+  id: randomUUID(),
+  text: 'what is a resistor?',
+  author: 'student',
+  createdAt: Date.now()
+})
+const save = (x: number): SaveNotebook => ({
+  notebookId: id,
+  scroll: { x, y: 10 },
+  preview: null,
+  scene: JSON.stringify({
+    type: 'excalidraw',
+    version: 2,
+    source: 'test',
+    elements: [{ x }],
+    appState: {},
+    files: {}
+  })
+})
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'inkshell-'))
+  trash.mockClear()
+  store = new Sessions(root, trash)
+  await store.init()
+  id = store.current
+})
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+it('keeps saves atomic and ordered while rename and retry race with autosave', async () => {
+  const words = message()
+  const writing = Promise.all([
+    store.append(id, words),
+    store.save(save(1)),
+    store.rename({ notebookId: id, title: 'Manual' }),
+    store.append(id, words),
+    store.save(save(2))
+  ])
+  for (let i = 0; i < 12; i++) JSON.parse(await readFile(path('scene.excalidraw'), 'utf8'))
+  await writing
+  const book = await store.open()
+  expect(book.title).toBe('Manual')
+  expect(book.messages).toEqual([words])
+  expect(book.scroll.x).toBe(2)
+  expect(book.scene).toBe(save(2).scene)
+  expect((await readdir(path(''))).filter((file) => file.endsWith('.tmp'))).toEqual([])
+})
+it('uses a short first sentence until renamed', async () => {
+  expect(titleFrom('why is the force acting in this direction?')).toBe('Why is the force acting in')
+  expect(titleFrom('capacitors! hello world')).toBe('Capacitors')
+  expect((await store.open()).named).toBe(false)
+  await store.append(id, message())
+  await store.append(id, { ...message(), text: 'new topic' })
+  expect(store.list()[0]?.title).toBe('What is a resistor')
+})
+it('survives corrupt files and ignores interrupted writes', async () => {
+  const good = await store.create()
+  await store.save(save(4))
+  await writeFile(path('meta.json'), '{')
+  await writeFile(path('messages.json'), 'oops')
+  await writeFile(path('scene.excalidraw.tmp'), 'bad')
+  store = new Sessions(root, trash)
+  await store.init()
+  expect((await store.open()).id).toBe(good.id)
+  expect((await store.open(id)).scene).toBe(save(4).scene)
+  await writeFile(path('scene.excalidraw'), '[')
+  expect((await store.open(id)).scene).toBeNull()
+})
+it('restores a removed book and trashes leftovers after a restart', async () => {
+  await store.remove(id)
+  expect(store.list()).toHaveLength(1)
+  expect(store.current).not.toBe(id)
+  expect((await store.restore(id)).id).toBe(id)
+  await store.remove(id)
+  expect(trash).not.toHaveBeenCalled()
+  await new Sessions(root, trash).init()
+  expect(trash).toHaveBeenCalledWith(join(root, 'removed', id))
+})
+it('rejects escapes and unknown ids without creating paths', async () => {
+  for (const invalid of ['../settings.json', '/tmp', id + '/..', randomUUID()]) {
+    await expect(store.open(invalid)).rejects.toThrow()
+    await expect(store.remove(invalid)).rejects.toThrow()
+    await expect(store.restore(invalid)).rejects.toThrow()
+    await expect(store.save({ ...save(0), notebookId: invalid })).rejects.toThrow()
+  }
+})
+it('persists observation versions with their session across a restart', async () => {
+  await store.setSession(id, 'saved-session')
+  const memory = { sessionId: 'saved-session', marks: [], age: 4, usage: 900 }
+  await store.append(id, { ...message(), author: 'tutor' }, memory)
+  store = new Sessions(root, trash)
+  await store.init()
+  expect(store.lastSession.id).toBe('saved-session')
+  expect((await store.append(id, message())).memory).toEqual(memory)
+})
+it('defaults to Neon Low and honors a saved explicit choice', async () => {
+  expect(store.lastSession).toMatchObject({ model: 'gemini-4-neon', effort: 'low' })
+  await store.settings.update({ effort: 'high' })
+  const reopened = new Sessions(root, trash)
+  await reopened.init()
+  expect(reopened.lastSession.effort).toBe('high')
+})
+
+it('validates the scene and saves the exact original text, including whitespace and unknown fields', async () => {
+  const scene = JSON.stringify({ ...JSON.parse(save(5).scene), extra: 'α' }, null, 2) + '\n'
+  await store.save({ ...save(5), scene })
+  expect(await readFile(path('scene.excalidraw'), 'utf8')).toBe(scene)
+  expect((await store.open()).scene).toBe(scene)
+  for (const invalid of ['{', '{}', JSON.stringify({ ...JSON.parse(scene), elements: [null] })])
+    await expect(store.save({ ...save(6), scene: invalid })).rejects.toThrow()
+  expect(await store.drawing(id)).toBe(scene)
+})
+
+it('preserves damaged scenes byte for byte before a save and notifies once per incident', async () => {
+  const recovered = vi.fn()
+  store.onRecovered = recovered
+  const damaged = Buffer.from([0xff, 0x7b])
+  await writeFile(path('scene.excalidraw'), damaged)
+  expect((await store.open()).scene).toBeNull()
+  await store.open()
+  await store.save(save(1))
+  const first = recovered.mock.calls[0]![0]
+  expect(first).toMatch(/scene\.damaged-.*\.excalidraw$/)
+  expect(await readFile(first)).toEqual(damaged)
+  const reopened = new Sessions(root, trash)
+  reopened.onRecovered = recovered
+  await reopened.init()
+  await reopened.open()
+  expect(recovered).toHaveBeenCalledTimes(1)
+  const invalid = JSON.stringify({ ...JSON.parse(save(4).scene), files: { file: null } })
+  await writeFile(path('scene.excalidraw'), invalid)
+  await reopened.open()
+  const second = recovered.mock.calls[1]![0]
+  expect(await readFile(second, 'utf8')).toEqual(invalid)
+  expect(await readFile(first)).toEqual(damaged)
+})
+it('backs up partially invalid metadata and messages before keeping the valid fields and messages', async () => {
+  const words = message()
+  const meta = JSON.stringify({
+    ...JSON.parse(await readFile(path('meta.json'), 'utf8')),
+    title: 'Circuits',
+    scroll: false
+  })
+  const messages = JSON.stringify([words, { author: 'unknown' }])
+  await writeFile(path('meta.json'), meta)
+  await writeFile(path('messages.json'), messages)
+  store = new Sessions(root, trash)
+  const recovered = vi.fn()
+  store.onRecovered = recovered
+  await store.init()
+  expect(await store.open()).toMatchObject({ title: 'Circuits', messages: [words] })
+  await store.rename({ notebookId: id, title: 'Renamed' })
+  await store.append(id, message())
+  await store.open()
+  expect(recovered).toHaveBeenCalledTimes(2)
+  expect(await readFile(recovered.mock.calls[0]![0], 'utf8')).toBe(meta)
+  expect(await readFile(recovered.mock.calls[1]![0], 'utf8')).toBe(messages)
+})
+it('surfaces a failed write at drain and allows a successful retry', async () => {
+  await expect(store.save({ ...save(5), scene: '{}' })).rejects.toThrow()
+  await store.rename({ notebookId: id, title: 'Unrelated change' })
+  await expect(store.drain()).rejects.toThrow()
+  await store.save(save(5))
+  await expect(store.drain()).resolves.toBeUndefined()
+})
+it('does not hide a failed settings write at shutdown', async () => {
+  const settings = join(root, 'settings.json')
+  await rm(settings)
+  await mkdir(settings)
+  await expect(store.settings.update({ mode: 'partner' })).rejects.toThrow()
+  await expect(store.drain()).rejects.toThrow()
+  await rm(settings, { recursive: true })
+  await store.settings.update({ mode: 'partner' })
+  await store.drain()
+})
+it('does not block a later quit after the user chose Close Without Saving', async () => {
+  await expect(store.save({ ...save(5), scene: '{}' })).rejects.toThrow()
+  store.discardFailedSave(id)
+  await store.drain()
+  expect((await store.open()).scene).toBeNull()
+})

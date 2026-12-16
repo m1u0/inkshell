@@ -54,6 +54,7 @@ export function attachPen(host: HTMLElement, api: ExcalidrawImperativeAPI, event
     if (pointer !== null || (event.button !== 0 && event.button !== 5)) return
     pointer = event.pointerId
     straight = false
+    host.dataset.erasing = String(event.button === 5)
     last = [event.clientX, event.clientY]
     events.onDown()
   }
@@ -87,6 +88,7 @@ export function attachPen(host: HTMLElement, api: ExcalidrawImperativeAPI, event
     const line = straight && stroke ? stroke.points : null
     pointer = null
     straight = false
+    host.dataset.erasing = 'false'
     events.onUp()
     if (!stroke) return
     // Excalidraw finishes the stroke in its own listener, which runs after this one.

@@ -115,6 +115,8 @@
   --cursor-fine: 3px;
   --cursor-medium: 4px;
   --cursor-bold: 6px;
+  /* Twice as far as Excalidraw's eraser reaches, which is 8 px. */
+  --eraser: 16px;
   --choice: 56px;
   --loop-stroke: 1.5px;
   --focus-ring: 2px;

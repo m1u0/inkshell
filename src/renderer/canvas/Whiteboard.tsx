@@ -7,7 +7,7 @@ import type { Notebook } from '../../shared/types'
 import { amount } from '../styles/tokens'
 import { DarkInk } from './DarkInk'
 import { marksOf, strokePoints } from './elements'
-import { type Cursor, CursorShape } from './CursorShape'
+import { type Cursor, useCursors } from './cursors'
 import { redo, undo, watchUndo } from './history'
 import { boardColor, type PenColor, strokeWidth, type PenWidth } from './ink'
 import { attachLasso } from './lasso'
@@ -54,12 +54,6 @@ const UI: ExcalidrawProps['UIOptions'] = {
   tools: { image: false }
 }
 
-/** Where a 1 px line is sharp: between two pixels when it is an even number of them wide, else in the middle of one. */
-const onPixel = (at: number): number => {
-  const middle = Math.round(devicePixelRatio) % 2 ? 0.5 : 0
-  return (Math.round(at * devicePixelRatio - middle) + middle) / devicePixelRatio
-}
-
 /** Mounted once per notebook. */
 export const Whiteboard = memo(function Whiteboard(props: Props) {
   const { notebook, tool, color, width, cursor, loop } = props
@@ -71,7 +65,6 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
   const host = useRef<HTMLDivElement>(null)
   const dots = useRef<HTMLDivElement>(null)
   const loopShape = useRef<SVGPathElement>(null)
-  const nib = useRef<HTMLDivElement>(null)
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
 
   const [scene] = useState(() => (notebook.scene ? (JSON.parse(notebook.scene) as Pick<ExcalidrawInitialDataState, 'files'> & { elements: ExcalidrawElement[] }) : { elements: [] }))
@@ -182,16 +175,6 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
       }
     }
 
-    const hover = (event: PointerEvent) => {
-      if (!nib.current) return
-      const over = event.target instanceof HTMLCanvasElement
-      nib.current.style.transform = `translate(${onPixel(event.clientX)}px, ${onPixel(event.clientY)}px)`
-      nib.current.dataset.over = String(over)
-    }
-    const leave = () => nib.current && (nib.current.dataset.over = 'false')
-    window.addEventListener('pointermove', hover, true)
-    document.documentElement.addEventListener('pointerleave', leave)
-
     const stopScroll = api.onScrollChange((x, y) => {
       follow(x, y)
       latest.current.onChange()
@@ -207,8 +190,6 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
       detachPen()
       stopScroll()
       stopUndo()
-      window.removeEventListener('pointermove', hover, true)
-      document.documentElement.removeEventListener('pointerleave', leave)
       latest.current.onReady(null)
     }
   }, [api, opened, follow])
@@ -227,10 +208,12 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
     follow(scrollX, scrollY)
   }, [api, loop, follow])
 
+  useCursors(host, cursor, color, width)
+
   const changed = useCallback(() => latest.current.onChange(), [])
 
   return (
-    <div className="board" data-tool={tool} data-cursor={cursor}>
+    <div className="board" data-tool={tool}>
       <DarkInk />
       <div ref={dots} className="board-dots" />
       <div ref={host} className="board-canvas">
@@ -249,11 +232,6 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
       <svg className="board-loop" data-holds={!!loop?.ids} aria-hidden="true">
         <path ref={loopShape} d={loop ? loopPath(loop.path) : ''} />
       </svg>
-      {cursor !== 'arrow' && (
-        <div ref={nib} className="nib" data-color={color} data-width={width} data-over="false">
-          <CursorShape cursor={cursor} isOnBoard />
-        </div>
-      )}
     </div>
   )
 })

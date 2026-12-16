@@ -63,7 +63,41 @@ test('the theme and the cursor take effect at once and are remembered', async ({
 
   await desk.launch()
   expect(await isDark()).toBe(!was)
-  await expect(desk.page.locator('.board')).toHaveAttribute('data-cursor', 'crosshair')
+  await desk.menu('settings')
+  await expect(desk.page.getByRole('button', { name: 'Crosshair' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the pointer says what the next press will do', async ({ desk }) => {
+  await desk.launch()
+  // What macOS is told to show. Pictures of our own come as 'custom'.
+  await desk.app.evaluate(({ BrowserWindow }) => {
+    const seen = globalThis as { pointer?: string }
+    BrowserWindow.getAllWindows()[0]!.webContents.on('cursor-changed', (_event, type, image) => (seen.pointer = type === 'custom' ? image!.toDataURL() : type))
+  })
+  const pointerAt = async (x: number, y: number) => {
+    await desk.page.mouse.move(x, y, { steps: 2 })
+    await desk.page.waitForTimeout(150)
+    return desk.app.evaluate(() => (globalThis as { pointer?: string }).pointer)
+  }
+  await desk.draw([600, 300], [700, 305])
+  const pen = await pointerAt(640, 500)
+  await desk.page.mouse.down({ button: 'right' })
+  const erasing = await pointerAt(660, 510)
+  await desk.page.mouse.up({ button: 'right' })
+  expect(erasing).not.toBe(pen)
+  expect(await pointerAt(640, 500)).toBe(pen)
+
+  await desk.menu('eraser')
+  await expect(desk.page.locator('.board')).toHaveAttribute('data-tool', 'eraser')
+  expect(await pointerAt(660, 510)).toBe(erasing)
+
+  await desk.menu('select')
+  await expect(desk.page.locator('.board')).toHaveAttribute('data-tool', 'select')
+  expect(await pointerAt(640, 500)).toBe('crosshair')
+  await desk.page.mouse.click(650, 302)
+  expect(await pointerAt(655, 303)).toBe('grab')
+  await desk.page.mouse.down()
+  expect(await pointerAt(680, 340)).toBe('grabbing')
 })
 
 test('the mock backend is not in the production build', async () => {

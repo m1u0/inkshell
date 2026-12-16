@@ -167,7 +167,7 @@ button:focus-visible {
   }
 }
 
-/* The loop and the cursor go over the ink, whatever layers Excalidraw gives itself. */
+/* The loop goes over the ink, whatever layers Excalidraw gives itself. */
 .board-canvas {
   isolation: isolate;
 }
@@ -188,61 +188,6 @@ button:focus-visible {
   stroke: var(--ink);
   stroke-width: var(--loop-stroke);
   stroke-dasharray: 5 5;
-}
-
-.nib {
-  position: absolute;
-  top: calc(var(--cursor) / -2);
-  left: calc(var(--cursor) / -2);
-  pointer-events: none;
-}
-
-.cursor-shape {
-  display: block;
-  width: var(--cursor);
-  height: var(--cursor);
-  fill: none;
-  color: var(--pen);
-}
-
-.cursor-dot {
-  fill: currentColor;
-  r: calc(var(--dot-width) / 2);
-}
-
-.cursor-lines {
-  stroke: currentColor;
-  stroke-width: var(--cursor-line);
-}
-
-.cursor-arrow {
-  fill: currentColor;
-}
-
-[data-width='fine'] {
-  --dot-width: var(--cursor-fine);
-}
-[data-width='medium'] {
-  --dot-width: var(--cursor-medium);
-}
-[data-width='bold'] {
-  --dot-width: var(--cursor-bold);
-}
-
-/* The same shape underneath, a little wider and in paper. */
-.cursor-edge {
-  color: var(--paper);
-}
-
-.cursor-edge * {
-  stroke: currentColor;
-  stroke-width: calc(var(--cursor-line) + 2 * var(--cursor-edge));
-}
-
-.nib[data-over='false'],
-.board:not([data-tool='pen']) .nib,
-.board-canvas:is([data-pan='ready'], [data-pan='dragging']) ~ .nib {
-  opacity: 0;
 }
 
 /* ---- Top row */
@@ -426,6 +371,19 @@ button:focus-visible {
 
 .settings-choice[aria-pressed='true'] {
   color: var(--ink);
+}
+
+.cursor-picture {
+  width: var(--cursor);
+  height: var(--cursor);
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: var(--cursor-line);
+}
+
+.cursor-picture[data-solid='true'] {
+  fill: var(--pen);
+  stroke: none;
 }
 
 /* ---- Notebook menu */

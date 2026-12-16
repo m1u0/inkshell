@@ -1,5 +1,5 @@
 import type { Settings } from '../../shared/types'
-import { type Cursor, CursorShape } from '../canvas/CursorShape'
+import { type Cursor, shapeOf } from '../canvas/cursors'
 import type { PenColor, PenWidth } from '../canvas/ink'
 
 const THEMES: [Settings['theme'], string][] = [
@@ -20,6 +20,12 @@ interface Props {
   onChange(change: Partial<Settings>): void
 }
 
+const CursorPicture = ({ path, isSolid }: { path: string; isSolid: boolean }) => (
+  <svg className="cursor-picture" viewBox="-12 -12 24 24" data-solid={isSolid} aria-hidden="true">
+    <path d={path} />
+  </svg>
+)
+
 /** Two choices, each shown as what it is. It stays open, so they can be compared. */
 export function SettingsMenu({ settings, color, width, onChange }: Props) {
   return (
@@ -39,13 +45,12 @@ export function SettingsMenu({ settings, color, width, onChange }: Props) {
             key={cursor}
             className="button settings-choice"
             data-color={cursor === 'arrow' ? 'ink' : color}
-            data-width={width}
             onClick={() => onChange({ cursor })}
             aria-label={name}
             aria-pressed={cursor === settings.cursor}
             title={name}
           >
-            <CursorShape cursor={cursor} />
+            <CursorPicture {...shapeOf(cursor, width)} />
           </button>
         ))}
       </div>

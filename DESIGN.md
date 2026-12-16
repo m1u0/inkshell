@@ -417,7 +417,7 @@ inkshell/
 │       │   ├── crowding.ts            # What the card would cover, and where writing goes next
 │       │   ├── autosave.ts
 │       │   ├── DarkInk.tsx            # The color filter for dark mode
-│       │   ├── CursorShape.tsx        # The three cursors, on the board and in the menu
+│       │   ├── cursors.ts             # The pointers for the pen and the eraser, drawn by macOS
 │       │   └── elements.ts, geometry.ts
 │       ├── components/
 │       │   ├── TopRow.tsx             # Title, pen, select, eraser, undo, settings

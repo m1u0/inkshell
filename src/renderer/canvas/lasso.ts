@@ -87,14 +87,19 @@ export function attachLasso(host: HTMLElement, api: ExcalidrawImperativeAPI, eve
     return moving.loop.path.map(([px, py]) => [px + dx, py + dy])
   }
 
+  /** What is selected can be picked up, and the pointer says so. */
+  const grabbable = (point: Point): Loop | null => {
+    const loop = events.current()
+    return loop?.ids && insidePolygon(point, loop.path) ? loop : null
+  }
+
   const down = (event: PointerEvent) => {
     if (!events.isActive() || event.button !== 0 || gesture) return
     event.stopImmediatePropagation()
     event.preventDefault()
     host.setPointerCapture(event.pointerId)
     const from = at(event)
-    const loop = events.current()
-    const grabbed = loop?.ids && insidePolygon(from, loop.path) ? loop : null
+    const grabbed = grabbable(from)
     const held = new Set(grabbed?.ids)
     gesture = {
       id: event.pointerId,
@@ -103,10 +108,12 @@ export function attachLasso(host: HTMLElement, api: ExcalidrawImperativeAPI, eve
       moving: grabbed && { loop: grabbed, start: new Map(api.getSceneElements().filter((element) => held.has(element.id)).map((element) => [element.id, element])) },
       moved: false
     }
+    host.dataset.grip = grabbed ? 'dragging' : 'off'
     events.onDown()
   }
 
   const move = (event: PointerEvent) => {
+    if (!gesture && events.isActive()) host.dataset.grip = grabbable(at(event)) ? 'ready' : 'off'
     if (event.pointerId !== gesture?.id) return
     const point = at(event)
     if (!gesture.moved && Math.hypot(point[0] - gesture.from[0], point[1] - gesture.from[1]) < TAP) return
@@ -122,6 +129,7 @@ export function attachLasso(host: HTMLElement, api: ExcalidrawImperativeAPI, eve
     if (event.pointerId !== gesture?.id) return
     const { moved, moving, from, path } = gesture
     gesture = null
+    host.dataset.grip = moving ? 'ready' : 'off'
     events.onUp()
     const elements = api.getSceneElements()
 

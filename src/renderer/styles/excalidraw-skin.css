@@ -27,25 +27,40 @@
   filter: var(--canvas-filter);
 }
 
-.board[data-tool='pen'] .excalidraw canvas {
-  cursor: none !important;
+/* Which pointer shows. On the host as well, because a drag it has captured takes the pointer from there. */
+.board-canvas,
+.board .excalidraw canvas {
+  cursor: var(--pointer) !important;
 }
 
-.board[data-tool='pen'][data-cursor='arrow'] .excalidraw canvas {
-  cursor: default !important;
+.board-canvas {
+  --pointer: var(--pen-cursor);
 }
 
-.board[data-tool='select'] .excalidraw canvas,
-.board[data-tool='eraser'] .excalidraw canvas {
-  cursor: crosshair !important;
+.board[data-tool='select'] .board-canvas {
+  --pointer: crosshair;
 }
 
-.board .board-canvas[data-pan='ready'] .excalidraw canvas {
-  cursor: grab !important;
+.board[data-tool='select'] .board-canvas[data-grip='ready'] {
+  --pointer: grab;
 }
 
-.board .board-canvas[data-pan='dragging'] .excalidraw canvas {
-  cursor: grabbing !important;
+.board[data-tool='select'] .board-canvas[data-grip='dragging'] {
+  --pointer: grabbing;
+}
+
+/* Also while the pen's own eraser or side button erases. */
+.board[data-tool='eraser'] .board-canvas,
+.board[data-tool] .board-canvas[data-erasing='true'] {
+  --pointer: var(--eraser-cursor);
+}
+
+.board[data-tool] .board-canvas[data-pan='ready'] {
+  --pointer: grab;
+}
+
+.board[data-tool] .board-canvas[data-pan='dragging'] {
+  --pointer: grabbing;
 }
 
 .board .excalidraw .SVGLayer path {

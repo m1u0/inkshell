@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Rect, TutorStatus } from '../shared/types'
+import type { Rect, Settings, TutorStatus } from '../shared/types'
 import { useAutosave } from './canvas/autosave'
 import { runCommand } from './canvas/bridge'
 import { crowding } from './canvas/crowding'
@@ -14,24 +14,26 @@ import { MessageText } from './components/MessageText'
 import { NotebookMenu } from './components/NotebookMenu'
 import { OnboardingSheet } from './components/OnboardingSheet'
 import { PenMenu } from './components/PenMenu'
-import { TopRow } from './components/TopRow'
+import { SettingsMenu } from './components/SettingsMenu'
+import { type Menu, TopRow } from './components/TopRow'
 import { type CardHandle, TutorCard } from './components/TutorCard'
 import { TROUBLE } from './components/trouble'
 import { type Conversation, useConversation } from './conversation'
 import { useTextCapture } from './input/capture'
 import { useReply } from './input/reply'
 import { type Notebooks, useNotebooks } from './notebooks'
-import { amount } from './styles/tokens'
+import { useSettings } from './settings'
 
 export function App() {
   const leave = useRef(async () => {})
   const notebooks = useNotebooks(useCallback(() => leave.current(), []))
   const status = useTutorStatus()
   const [pen, setPen] = useState<{ color: PenColor; width: PenWidth }>({ color: 'ink', width: 'medium' })
-  const [menu, setMenu] = useState<'notebooks' | 'pen' | null>(null)
+  const [settings, changeSettings] = useSettings()
+  const [menu, setMenu] = useState<Menu>(null)
   /** Words not sent yet, by notebook. */
   const drafts = useRef(new Map<string, string>())
-  if (!notebooks.open) return null
+  if (!notebooks.open || !settings) return null
   return (
     <Desk
       // A fresh desk for every notebook: its own board, history, conversation and reply.
@@ -41,6 +43,8 @@ export function App() {
       status={status}
       pen={pen}
       onPen={setPen}
+      settings={settings}
+      onSettings={changeSettings}
       menu={menu}
       onMenu={setMenu}
       leave={leave}
@@ -55,15 +59,17 @@ interface DeskProps {
   status: TutorStatus
   pen: { color: PenColor; width: PenWidth }
   onPen(pen: { color: PenColor; width: PenWidth }): void
-  menu: 'notebooks' | 'pen' | null
-  onMenu(menu: 'notebooks' | 'pen' | null): void
+  settings: Settings
+  onSettings(change: Partial<Settings>): void
+  menu: Menu
+  onMenu(menu: Menu): void
   /** Filled in by the desk: what to do before another notebook opens. */
   leave: { current: () => Promise<void> }
   drafts: Map<string, string>
 }
 
 /** One open notebook: the board, the top row and the card. */
-function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, drafts }: DeskProps) {
+function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, menu, onMenu, leave, drafts }: DeskProps) {
   const board = useRef<Board | null>(null)
   const card = useRef<CardHandle | null>(null)
   const box = useRef<HTMLTextAreaElement | null>(null)
@@ -71,7 +77,6 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
   const [tool, setTool] = useState<Tool>('pen')
   const [loop, setLoop] = useState<Loop | null>(null)
   const [inking, setInking] = useState(false)
-  const [away, setAway] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
 
   const autosave = useAutosave(notebook, board)
@@ -91,6 +96,10 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
       lastLoop.current = loop
       dropLoop()
       conversation.send(text, look(loop))
+    },
+    onWords: () => {
+      conversation.back(-Infinity)
+      onMenu(null)
     },
     onBegin: () => setLoop((now) => now ?? board.current?.takeRecentLoop() ?? null)
   })
@@ -157,14 +166,14 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
   const redo = () => (isWriting() ? document.execCommand('redo') : onBoard(() => board.current?.redo()))
   const toggleNotebooks = () => {
     notebooks.forgetDeleted()
-    setAway(false)
     onMenu(menu === 'notebooks' ? null : 'notebooks')
   }
+  const toggleSettings = () => onMenu(menu === 'settings' ? null : 'settings')
   const create = () => {
     onMenu(null)
     void notebooks.create()
   }
-  const actions = { undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create, pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser') }
+  const actions = { undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create, pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser'), settings: toggleSettings }
   const latest = useRef(actions)
   useEffect(() => {
     latest.current = actions
@@ -183,7 +192,6 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
     (now: boolean) => {
       setInking(now)
       if (!now) return
-      setAway(true)
       onMenu(null)
     },
     [onMenu]
@@ -215,13 +223,13 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
           setLoop(null)
         }
       }}
-      onPointerMove={(event) => away && !inking && event.clientY < amount('--top-reach') && setAway(false)}
     >
       <Whiteboard
         notebook={notebook}
         tool={tool}
         color={pen.color}
         width={pen.width}
+        cursor={settings.cursor}
         loop={loop}
         answering={!!reply.draft}
         onReady={useCallback((ready: Board | null) => void (board.current = ready), [])}
@@ -236,9 +244,8 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
         tool={tool}
         color={pen.color}
         canUndo={canUndo}
-        away={away || inking}
-        listOpen={menu === 'notebooks'}
-        penMenuOpen={menu === 'pen'}
+        isInking={inking}
+        menu={menu}
         onTitle={toggleNotebooks}
         onPen={() => {
           if (tool === 'pen') return onMenu(menu === 'pen' ? null : 'pen')
@@ -247,6 +254,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
         onSelect={() => pick(tool === 'select' ? 'pen' : 'select')}
         onEraser={() => pick(tool === 'eraser' ? 'pen' : 'eraser')}
         onUndo={undo}
+        onSettings={toggleSettings}
       >
         {menu === 'pen' && (
           <PenMenu
@@ -261,6 +269,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, menu, onMenu, leave, dr
             }}
           />
         )}
+        {menu === 'settings' && <SettingsMenu settings={settings} {...pen} onChange={onSettings} />}
         {menu === 'notebooks' && (
           <NotebookMenu
             notebooks={notebooks.list}

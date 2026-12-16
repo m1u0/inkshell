@@ -7,6 +7,7 @@ import type { Notebook } from '../../shared/types'
 import { amount } from '../styles/tokens'
 import { DarkInk } from './DarkInk'
 import { marksOf, strokePoints } from './elements'
+import { type Cursor, CursorShape } from './CursorShape'
 import { redo, undo, watchUndo } from './history'
 import { boardColor, type PenColor, strokeWidth, type PenWidth } from './ink'
 import { attachLasso } from './lasso'
@@ -35,6 +36,7 @@ interface Props {
   tool: Tool
   color: PenColor
   width: PenWidth
+  cursor: Cursor
   loop: Loop | null
   /** While the student is answering, a loop points instead of drawing. */
   answering: boolean
@@ -52,9 +54,15 @@ const UI: ExcalidrawProps['UIOptions'] = {
   tools: { image: false }
 }
 
+/** Where a 1 px line is sharp: between two pixels when it is an even number of them wide, else in the middle of one. */
+const onPixel = (at: number): number => {
+  const middle = Math.round(devicePixelRatio) % 2 ? 0.5 : 0
+  return (Math.round(at * devicePixelRatio - middle) + middle) / devicePixelRatio
+}
+
 /** Mounted once per notebook. */
 export const Whiteboard = memo(function Whiteboard(props: Props) {
-  const { notebook, tool, color, width, loop } = props
+  const { notebook, tool, color, width, cursor, loop } = props
   const latest = useRef(props)
   useLayoutEffect(() => {
     latest.current = props
@@ -177,7 +185,7 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
     const hover = (event: PointerEvent) => {
       if (!nib.current) return
       const over = event.target instanceof HTMLCanvasElement
-      nib.current.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`
+      nib.current.style.transform = `translate(${onPixel(event.clientX)}px, ${onPixel(event.clientY)}px)`
       nib.current.dataset.over = String(over)
     }
     const leave = () => nib.current && (nib.current.dataset.over = 'false')
@@ -222,7 +230,7 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
   const changed = useCallback(() => latest.current.onChange(), [])
 
   return (
-    <div className="board" data-tool={tool}>
+    <div className="board" data-tool={tool} data-cursor={cursor}>
       <DarkInk />
       <div ref={dots} className="board-dots" />
       <div ref={host} className="board-canvas">
@@ -241,7 +249,11 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
       <svg className="board-loop" data-holds={!!loop?.ids} aria-hidden="true">
         <path ref={loopShape} d={loop ? loopPath(loop.path) : ''} />
       </svg>
-      <div ref={nib} className="nib" data-color={color} data-over="false" />
+      {cursor !== 'arrow' && (
+        <div ref={nib} className="nib" data-color={color} data-width={width} data-over="false">
+          <CursorShape cursor={cursor} isOnBoard />
+        </div>
+      )}
     </div>
   )
 })

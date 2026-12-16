@@ -21,7 +21,7 @@ export class Desk {
   constructor(readonly data: string) {}
 
   async launch(agy = resolve('tests/e2e/fake-agy.mjs')) {
-    this.app = await _electron.launch({ args: ['.'], env: { ...(process.env as Record<string, string>), INKSHELL_DATA_DIR: this.data, INKSHELL_AGY_PATH: agy } })
+    this.app = await _electron.launch({ args: ['.'], colorScheme: 'no-preference', env: { ...(process.env as Record<string, string>), INKSHELL_DATA_DIR: this.data, INKSHELL_AGY_PATH: agy } })
     this.page = await this.app.firstWindow()
     // Only the test's pen may touch the board, not the real cursor passing over it.
     await this.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setIgnoreMouseEvents(true))
@@ -40,9 +40,8 @@ export class Desk {
     return this.app.evaluate(({ BrowserWindow }, name) => BrowserWindow.getAllWindows()[0]!.webContents.send('app:menu', name), action)
   }
 
-  async openList() {
-    await this.page.mouse.move(720, 20)
-    await this.page.locator('.title-button').click()
+  openList() {
+    return this.page.locator('.title-button').click()
   }
 
   async say(words: string) {

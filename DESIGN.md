@@ -390,7 +390,7 @@ inkshell/
 │   │   │   └── svg-sanitize.ts        # Strict SVG allowlist
 │   │   └── storage/
 │   │       ├── sessions.ts            # Notebooks on disk: atomic, recoverable
-│   │       └── settings.ts            # Mode, model, thinking level, window position
+│   │       └── settings.ts            # Mode, model, thinking level, theme, cursor, window position
 │   ├── preload/
 │   │   └── index.ts                   # `window.inkshell`: the typed bridge, and nothing else
 │   ├── shared/
@@ -402,6 +402,7 @@ inkshell/
 │       ├── App.tsx                    # One open notebook: wires board, card, menus and tutor
 │       ├── conversation.ts            # Messages, the turn in progress, words appearing one by one
 │       ├── notebooks.ts               # The notebook list and which one is open
+│       ├── settings.ts                # Theme and cursor, as the student chose them
 │       ├── canvas/
 │       │   ├── Whiteboard.tsx         # Excalidraw host: tools, pen, loop
 │       │   ├── pen.ts                 # Side button erases; holding still straightens a line
@@ -416,10 +417,12 @@ inkshell/
 │       │   ├── crowding.ts            # What the card would cover, and where writing goes next
 │       │   ├── autosave.ts
 │       │   ├── DarkInk.tsx            # The color filter for dark mode
+│       │   ├── CursorShape.tsx        # The three cursors, on the board and in the menu
 │       │   └── elements.ts, geometry.ts
 │       ├── components/
-│       │   ├── TopRow.tsx             # Title, pen, select, eraser, undo
+│       │   ├── TopRow.tsx             # Title, pen, select, eraser, undo, settings
 │       │   ├── PenMenu.tsx            # Color and thickness
+│       │   ├── SettingsMenu.tsx       # Theme and cursor
 │       │   ├── NotebookMenu.tsx       # Open, create, rename, delete, undo delete
 │       │   ├── TutorCard.tsx          # The one message and the reply; steps aside for the pen
 │       │   ├── card-position.ts       # Where the card can rest, and which place is best
@@ -440,7 +443,7 @@ inkshell/
 │       └── mock/                      # backend.ts, fixture.ts, board.json, index.html
 └── tests/
     └── e2e/
-        ├── study.spec.ts              # A whole turn, pointing, dictation, setup, restart
+        ├── study.spec.ts              # A whole turn, pointing, dictation, settings, setup, restart
         ├── safety.spec.ts             # The student's work survives whatever happens around it
         ├── desk.ts                    # The built app with an empty data folder, and a pen
         └── fake-agy.mjs               # Stands in for `agy`

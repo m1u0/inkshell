@@ -49,6 +49,23 @@ test('without Antigravity the card says so and the board still works', async ({ 
   expect(await desk.savedInk()).toHaveLength(1)
 })
 
+test('the theme and the cursor take effect at once and are remembered', async ({ desk }) => {
+  await desk.launch()
+  const isDark = () => desk.page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const was = await isDark()
+  await desk.menu('settings')
+  await desk.page.getByRole('button', { name: was ? 'Light' : 'Dark' }).click()
+  await desk.page.getByRole('button', { name: 'Crosshair' }).click()
+  await expect.poll(isDark).toBe(!was)
+  await desk.draw([600, 300], [700, 305])
+  await expect(desk.page.locator('.settings-menu')).toBeHidden()
+  await desk.app.close()
+
+  await desk.launch()
+  expect(await isDark()).toBe(!was)
+  await expect(desk.page.locator('.board')).toHaveAttribute('data-cursor', 'crosshair')
+})
+
 test('the mock backend is not in the production build', async () => {
   const files = await readdir('out/renderer', { recursive: true })
   expect(files.filter((name) => name.endsWith('.html'))).toEqual(['index.html'])

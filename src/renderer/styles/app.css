@@ -18,6 +18,8 @@ body {
   font-family: var(--font);
   letter-spacing: var(--tracking);
   -webkit-font-smoothing: antialiased;
+  /* A right click or a pen's side button selects the word under it, and typing would then go nowhere. */
+  user-select: none;
 }
 
 button,
@@ -35,7 +37,6 @@ textarea {
 
 button {
   cursor: default;
-  user-select: none;
 }
 
 button:focus-visible {
@@ -90,7 +91,7 @@ button:focus-visible {
 }
 
 .button[aria-pressed='true'],
-.title-button[aria-expanded='true'] {
+.button[aria-expanded='true'] {
   background: var(--wash);
 }
 
@@ -166,6 +167,11 @@ button:focus-visible {
   }
 }
 
+/* The loop and the cursor go over the ink, whatever layers Excalidraw gives itself. */
+.board-canvas {
+  isolation: isolate;
+}
+
 .board-dots {
   background-image: radial-gradient(circle at center, var(--dot) var(--dot-size), transparent var(--dot-edge));
   background-size: var(--dot-gap) var(--dot-gap);
@@ -186,14 +192,51 @@ button:focus-visible {
 
 .nib {
   position: absolute;
-  top: calc(var(--nib) / -2);
-  left: calc(var(--nib) / -2);
-  width: var(--nib);
-  height: var(--nib);
-  border-radius: 50%;
-  background: var(--pen);
-  box-shadow: 0 0 0 var(--loop-stroke) var(--paper);
+  top: calc(var(--cursor) / -2);
+  left: calc(var(--cursor) / -2);
   pointer-events: none;
+}
+
+.cursor-shape {
+  display: block;
+  width: var(--cursor);
+  height: var(--cursor);
+  fill: none;
+  color: var(--pen);
+}
+
+.cursor-dot {
+  fill: currentColor;
+  r: calc(var(--dot-width) / 2);
+}
+
+.cursor-lines {
+  stroke: currentColor;
+  stroke-width: var(--cursor-line);
+}
+
+.cursor-arrow {
+  fill: currentColor;
+}
+
+[data-width='fine'] {
+  --dot-width: var(--cursor-fine);
+}
+[data-width='medium'] {
+  --dot-width: var(--cursor-medium);
+}
+[data-width='bold'] {
+  --dot-width: var(--cursor-bold);
+}
+
+/* The same shape underneath, a little wider and in paper. */
+.cursor-edge {
+  color: var(--paper);
+}
+
+.cursor-edge * {
+  stroke: currentColor;
+  stroke-width: calc(var(--cursor-line) + 2 * var(--cursor-edge));
 }
 
 .nib[data-over='false'],
@@ -224,12 +267,13 @@ button:focus-visible {
   position: absolute;
   z-index: 1;
   top: var(--row-top);
-  transition: opacity var(--t-chrome) ease-out;
+  border-radius: calc(var(--row-height) / 2);
+  /* Work that scrolls up passes underneath. */
+  background: var(--paper);
   -webkit-app-region: no-drag;
 }
 
-.chrome[data-away='true'] {
-  opacity: 0;
+.chrome[data-inking='true'] {
   pointer-events: none;
 }
 
@@ -283,7 +327,8 @@ button:focus-visible {
   color: var(--quiet);
 }
 
-.tool[aria-pressed='true'] {
+.tool[aria-pressed='true'],
+.tool[aria-expanded='true'] {
   color: var(--pen, var(--ink));
 }
 
@@ -340,6 +385,47 @@ button:focus-visible {
   height: var(--divider-height);
   margin: 0 var(--divider-gap);
   background: var(--wash);
+}
+
+/* ---- Settings */
+
+.settings {
+  right: var(--edge);
+}
+
+.settings-menu {
+  position: absolute;
+  z-index: 3;
+  top: var(--row-bottom);
+  right: var(--edge);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--menu-gap) var(--title-pad);
+  align-items: center;
+  padding: var(--menu-gap) var(--menu-gap) var(--menu-gap) var(--pill-pad);
+  border-radius: calc(var(--pill) / 2 + var(--menu-gap));
+  color: var(--quiet);
+  font-size: var(--text-small);
+  animation: arrive var(--t-hover) ease-out;
+}
+
+.settings-choices {
+  display: flex;
+  gap: var(--tool-gap);
+}
+
+/* Themes and cursors share their columns. */
+.settings-choice {
+  display: grid;
+  place-items: center;
+  width: var(--choice);
+  height: var(--pill);
+  border-radius: calc(var(--pill) / 2);
+  font-weight: var(--weight-medium);
+}
+
+.settings-choice[aria-pressed='true'] {
+  color: var(--ink);
 }
 
 /* ---- Notebook menu */
@@ -529,11 +615,8 @@ button:focus-visible {
 .tutor-card[data-slot^='r'] {
   right: var(--edge);
 }
-.tutor-card[data-slot='lt'] {
+.tutor-card[data-slot$='t'] {
   top: var(--row-bottom);
-}
-.tutor-card[data-slot='rt'] {
-  top: var(--edge);
 }
 .tutor-card[data-slot$='m'] {
   top: 36.7vh;

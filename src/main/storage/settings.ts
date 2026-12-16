@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { settingsSchema } from '../../shared/schemas'
 
 export async function atomicWrite(path: string, data: string | Uint8Array) {
   const tmp = path + '.' + randomUUID() + '.tmp'
@@ -30,6 +31,8 @@ export async function readJson(file: string): Promise<unknown> {
 }
 
 const schema = z.object({
+  theme: settingsSchema.shape.theme.catch('system'),
+  cursor: settingsSchema.shape.cursor.catch('dot'),
   last: z.uuid().nullable().catch(null),
   mode: z.enum(['socratic', 'partner']).catch('socratic'),
   model: z.string().catch('gemini-4-neon'),

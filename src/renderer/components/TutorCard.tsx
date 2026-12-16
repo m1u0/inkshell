@@ -3,6 +3,7 @@ import type { Rect } from '../../shared/types'
 import { distanceTo, grow, overlaps } from '../canvas/geometry'
 import type { Reply } from '../input/reply'
 import { amount, token } from '../styles/tokens'
+import type { Menu } from './TopRow'
 import { awayFrom, type Frame, nearestSlot, type Slot, slotRect, stepAside } from './card-position'
 
 export interface CardHandle {
@@ -23,7 +24,7 @@ interface Props {
   hasAction: boolean
   isInking: boolean
   /** A menu is open: the card neither moves nor covers it. */
-  menu: 'notebooks' | 'pen' | null
+  menu: Menu
   /** Looks at the board once, and answers how much is drawn under any part of the window. */
   crowd(): (area: Rect) => number
   onBack(by: number): void
@@ -209,7 +210,7 @@ export function TutorCard(props: Props) {
   }
 
   const replying = !!reply.draft && !isPast
-  const covered = menu === 'notebooks' && (slot === 'lt' || slot === 'lm')
+  const covered = (menu === 'notebooks' && (slot === 'lt' || slot === 'lm')) || (menu === 'settings' && slot === 'rt')
 
   return (
     <section

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { EVENT, INVOKE, REPLY } from '../shared/channels'
-import type { CanvasRequest, InkshellApi } from '../shared/types'
+import type { CanvasRequest, InkshellApi, MenuAction } from '../shared/types'
 
 function listen<T>(channel: string, listener: (value: T) => void) {
   const receive = (_event: IpcRendererEvent, value: T) => listener(value)
@@ -10,7 +10,18 @@ function listen<T>(channel: string, listener: (value: T) => void) {
   }
 }
 
+// When Settings opens a window, the page can finish loading before React
+// has opened the notebook and subscribed to menu actions.
+let pendingSettings = false
+const stopWaiting = listen<MenuAction>(EVENT.menuAction, (action) => {
+  if (action === 'settings') pendingSettings = true
+})
+
 const api: InkshellApi = {
+  settings: {
+    get: () => ipcRenderer.invoke(INVOKE.settingsGet),
+    set: (change) => ipcRenderer.invoke(INVOKE.settingsSet, change)
+  },
   notebooks: {
     list: () => ipcRenderer.invoke(INVOKE.notebooksList),
     open: (id) => ipcRenderer.invoke(INVOKE.notebooksOpen, id),
@@ -47,7 +58,15 @@ const api: InkshellApi = {
       })
   },
   app: {
-    onMenu: (listener) => listen(EVENT.menuAction, listener),
+    onMenu(listener) {
+      stopWaiting()
+      const unsubscribe = listen(EVENT.menuAction, listener)
+      if (pendingSettings) {
+        pendingSettings = false
+        listener('settings')
+      }
+      return unsubscribe
+    },
     onFlush: (handler) =>
       listen(EVENT.flushRequest, async (id: string) => {
         try {

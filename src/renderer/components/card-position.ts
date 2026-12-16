@@ -19,15 +19,14 @@ export interface Frame {
   height: number
   cardWidth: number
   edge: number
-  /** Below the title, which shares the left side with the card. */
+  /** The card always rests below the top row. */
   rowBottom: number
 }
 
 export function slotRect(slot: Slot, cardHeight: number, f: Frame): Rect {
   const x = slot[0] === 'l' ? f.edge : f.width - f.edge - f.cardWidth
-  const top = slot[0] === 'l' ? f.rowBottom : f.edge
   const lowest = f.height - f.edge - cardHeight
-  const y = slot[1] === 't' ? top : slot[1] === 'b' ? lowest : Math.max(top, Math.min(lowest, Math.round(f.height * 0.367)))
+  const y = slot[1] === 't' ? f.rowBottom : slot[1] === 'b' ? lowest : Math.max(f.rowBottom, Math.min(lowest, Math.round(f.height * 0.367)))
   return { x, y, width: f.cardWidth, height: cardHeight }
 }
 

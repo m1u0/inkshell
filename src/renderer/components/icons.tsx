@@ -25,6 +25,14 @@ export const UndoIcon = () => (
   </svg>
 )
 
+export const SettingsIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M3.5 6.5h6M14.5 6.5h2M3.5 13.5h2M10.5 13.5h6" />
+    <circle cx="12" cy="6.5" r="2.5" />
+    <circle cx="8" cy="13.5" r="2.5" />
+  </svg>
+)
+
 export const PlusIcon = () => (
   <svg className="icon" {...line} strokeWidth={1.6}>
     <path d="M10 4.500v11M4.500 10h11" />

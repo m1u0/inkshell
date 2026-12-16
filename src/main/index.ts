@@ -54,6 +54,7 @@ async function start() {
   }
   const math = new FormulaWorker()
   const [server] = await Promise.all([startServer(math.render), store.init()])
+  nativeTheme.themeSource = store.settings.value.theme
   const client = new AcpClient(root, server, () => store.lastSession)
   const bridge = installIpc(store, client)
   const ses = session.defaultSession

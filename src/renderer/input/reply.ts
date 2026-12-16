@@ -11,6 +11,8 @@ interface Options {
   canSend: boolean
   isInking(): boolean
   onSend(text: string): void
+  /** Words are arriving, so the box must be in sight. */
+  onWords(): void
   /** The first words of a reply, or the first after it was cleared. */
   onBegin(): void
 }
@@ -55,6 +57,7 @@ export function useReply(options: Options): Reply {
     (text: string, pasted: boolean) => {
       const before = latest.current.draft
       setDraft(text)
+      latest.current.onWords()
       if (!before.trim() && text.trim()) latest.current.onBegin()
       if (text.trim() && arrivedAtOnce(before, text, pasted)) countDown()
       else hold()

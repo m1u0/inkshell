@@ -53,7 +53,6 @@
   --title-left: 84px; /* The window buttons end at 74. */
   --title-max: 260px;
   --title-clear: 209px;
-  --top-reach: 64px;
   --drag-strip: 14px;
   --dot-gap: 24px;
   --dot-size: 1px;
@@ -109,7 +108,14 @@
   --activity-icon: 22px;
   --activity-gap: 8px;
   --activity-stroke: 1.5;
-  --nib: 7px;
+  --cursor: 24px;
+  --cursor-line: 1px;
+  --cursor-edge: 1px;
+  /* The dot is as wide as the ink at normal pressure. */
+  --cursor-fine: 3px;
+  --cursor-medium: 4px;
+  --cursor-bold: 6px;
+  --choice: 56px;
   --loop-stroke: 1.5px;
   --focus-ring: 2px;
 
@@ -123,7 +129,6 @@
   --t-hover: 120ms;
   --t-in: 180ms;
   --t-page: 160ms;
-  --t-chrome: 260ms;
   --t-mark: 260ms;
   --t-card-out: 110ms;
   --t-card-in: 220ms;

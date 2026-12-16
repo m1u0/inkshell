@@ -1,4 +1,4 @@
-import type { Activity, CanvasRequest, CanvasResult, InkshellApi, Message, Notebook, NotebookSummary, TutorErrorKind, TutorEvent, TutorStatus } from '../../shared/types'
+import type { Activity, CanvasRequest, CanvasResult, InkshellApi, Message, Notebook, NotebookSummary, Settings, TutorErrorKind, TutorEvent, TutorStatus } from '../../shared/types'
 import { notebooks as fixtures, REPLIES } from './fixture'
 
 /**
@@ -28,6 +28,7 @@ export function installMock(): void {
   let draw: ((request: CanvasRequest) => Promise<CanvasResult>) | null = null
   let flush: (() => Promise<void>) | null = null
   let turns = 0
+  let settings: Settings = { theme: 'system', cursor: 'dot' }
   let cancelled = ''
 
   let status = { state: query.get('status') ?? 'ready', detail: 'agy 1.2.0 is older than 1.5' } as TutorStatus
@@ -112,6 +113,10 @@ export function installMock(): void {
       onEvent: events.on
     },
     canvas: { onCancelled: () => () => {}, onRequest: (handler) => ((draw = handler), () => void (draw = null)) },
+    settings: {
+      get: async () => settings,
+      set: async (change) => void (settings = { ...settings, ...change })
+    },
     app: { onMenu: () => () => {}, onFlush: (handler) => ((flush = handler), () => void (flush = null)) }
   }
 

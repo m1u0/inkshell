@@ -213,3 +213,12 @@ export const canvasResultSchema = z.union([
 
 /** Renderer's answer to one canvas request. */
 export const canvasReplySchema = z.object({ requestId: z.string(), result: canvasResultSchema })
+
+/** What the student can choose in the settings menu. */
+export const settingsSchema = z.object({
+  /** `system` follows macOS. */
+  theme: z.enum(['system', 'light', 'dark']),
+  /** What shows where the pen is. */
+  cursor: z.enum(['dot', 'crosshair', 'arrow'])
+})
+export const changeSettingsSchema = settingsSchema.partial()

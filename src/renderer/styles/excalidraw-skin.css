@@ -31,6 +31,10 @@
   cursor: none !important;
 }
 
+.board[data-tool='pen'][data-cursor='arrow'] .excalidraw canvas {
+  cursor: default !important;
+}
+
 .board[data-tool='select'] .excalidraw canvas,
 .board[data-tool='eraser'] .excalidraw canvas {
   cursor: crosshair !important;

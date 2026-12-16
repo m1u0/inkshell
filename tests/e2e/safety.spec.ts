@@ -50,6 +50,45 @@ test('nothing is drawn for a turn the student stopped', async ({ desk }) => {
   expect((await desk.saved()).map((element) => element.type)).toEqual(['freedraw', 'freedraw'])
 })
 
+test('words are always in sight, whatever was covering the reply', async ({ desk }) => {
+  await desk.launch()
+  const box = desk.page.locator('.reply')
+  const card = desk.page.locator('.tutor-card')
+  const seen = async (words: string) => {
+    await desk.page.keyboard.type(words)
+    await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue(words)
+    await expect(box).toHaveCSS('opacity', '1')
+    await expect(card).toHaveCSS('opacity', '1')
+    await desk.page.keyboard.press('Meta+a')
+    await desk.page.keyboard.press('Backspace')
+  }
+  await desk.say('Is this right?')
+  await expect(desk.page.locator('.message')).toContainText('What is', { timeout: 10_000 })
+  await desk.page.keyboard.press('ArrowUp')
+  await expect(desk.page.locator('.message')).toHaveAttribute('data-past', 'true')
+  await seen('while looking back')
+
+  await desk.openList()
+  await expect(card).toHaveCSS('opacity', '0')
+  await seen('with the notebooks open')
+})
+
+test('the side button on the card does not take the keyboard', async ({ desk }) => {
+  await desk.launch()
+  const { x, y } = (await desk.page.locator('.message p').boundingBox())!
+  // The card steps aside at first, and holds still when it is followed.
+  await desk.page.mouse.move(x + 20, y + 10)
+  await expect(desk.page.locator('.tutor-card')).not.toHaveAttribute('data-slot', 'lt')
+  await expect(desk.page.locator('.tutor-card')).toHaveAttribute('data-hidden', 'false')
+  const now = (await desk.page.locator('.message p').boundingBox())!
+  await desk.page.mouse.move(now.x + 20, now.y + 10)
+  await expect(desk.page.locator('.tutor-card')).toHaveAttribute('data-solid', 'true')
+  await desk.page.mouse.down({ button: 'right' })
+  await desk.page.mouse.up({ button: 'right' })
+  await desk.page.keyboard.type('still here')
+  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('still here')
+})
+
 test('undo while renaming changes the name, not the board', async ({ desk }) => {
   await desk.launch()
   await desk.draw([600, 300], [700, 305])

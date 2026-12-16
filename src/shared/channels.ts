@@ -14,7 +14,9 @@ export const INVOKE = {
   tutorRecheck: 'tutor:recheck',
   tutorSignIn: 'tutor:sign-in',
   tutorSend: 'tutor:send',
-  tutorCancel: 'tutor:cancel'
+  tutorCancel: 'tutor:cancel',
+  settingsGet: 'settings:get',
+  settingsSet: 'settings:set'
 } as const
 
 /** Main tells the renderer (webContents.send). */

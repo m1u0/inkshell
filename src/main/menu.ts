@@ -32,11 +32,12 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
     label,
     accelerator,
     click: () => {
-      if (BrowserWindow.getAllWindows().length) bridge.action(name)
-      else {
-        if (name === 'new-notebook') void store.create().then(activate).catch(console.error)
-        else activate()
+      if (!BrowserWindow.getAllWindows().length) {
+        if (name === 'new-notebook') return void store.create().then(activate).catch(console.error)
+        activate()
+        if (name !== 'settings') return
       }
+      bridge.action(name)
     }
   })
   const save = (format: 'png' | 'excalidraw') => () => {
@@ -70,7 +71,22 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
       return option?.options.map((o) => radio(field, o.value, o.name, current!)) ?? []
     }
     const template: Item[] = [
-      { role: 'appMenu', label: 'Inkshell' },
+      {
+        label: 'Inkshell',
+        submenu: [
+          { role: 'about' },
+          separator,
+          action('Settings…', 'settings', 'CmdOrCtrl+,'),
+          separator,
+          { role: 'services' },
+          separator,
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          separator,
+          { role: 'quit' }
+        ]
+      },
       {
         label: 'File',
         submenu: [

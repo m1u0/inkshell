@@ -21,6 +21,7 @@ export type TurnRequest = z.infer<typeof s.turnRequestSchema>
 export type CanvasCommand = z.infer<typeof s.canvasCommandSchema>
 export type CanvasResult = z.infer<typeof s.canvasResultSchema>
 export type CanvasReply = z.infer<typeof s.canvasReplySchema>
+export type Settings = z.infer<typeof s.settingsSchema>
 
 /** Stored on every element the tutor creates, as `customData.inkshell`. Anything without it is the student's. */
 export interface TutorMark {
@@ -131,7 +132,7 @@ export interface CanvasRequest {
 }
 
 /** Menu bar items the renderer carries out. Mode, model and export stay in main. */
-export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser'
+export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings'
 
 export type Unsubscribe = () => void
 
@@ -172,6 +173,11 @@ export interface InkshellApi {
     onRequest(handler: (request: CanvasRequest) => Promise<CanvasResult>): Unsubscribe
     /** Main stopped waiting for this request: the turn was cancelled or took too long. Nothing may be drawn for it any more. */
     onCancelled(listener: (requestId: string) => void): Unsubscribe
+  }
+  settings: {
+    get(): Promise<Settings>
+    /** Saved at once. A theme also takes effect at once, for the whole app: `prefers-color-scheme` follows it. */
+    set(change: Partial<Settings>): Promise<void>
   }
   app: {
     onMenu(listener: (action: MenuAction) => void): Unsubscribe

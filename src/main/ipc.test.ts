@@ -8,8 +8,9 @@ import type { AcpClient } from './acp/client'
 import { installIpc, type Bridge } from './ipc'
 
 const electron = vi.hoisted(() => ({
+  nativeTheme: { themeSource: 'system' },
   ipcMain: { on: vi.fn(), handle: vi.fn() },
-  ipcRenderer: { send: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
+  ipcRenderer: { invoke: vi.fn(), send: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
   contextBridge: { exposeInMainWorld: vi.fn() }
 }))
 vi.mock('electron', () => electron)
@@ -24,6 +25,7 @@ const id = randomUUID()
 const turnId = randomUUID()
 const store = {
   current: id,
+  settings: { value: { theme: 'dark', cursor: 'crosshair', model: 'private', last: id }, update: vi.fn() },
   remove: vi.fn(),
   open: vi.fn(async (id: string) => ({ id })),
   save: vi.fn()
@@ -100,9 +102,14 @@ it('times out an unanswered flush and ignores late success during a retry', asyn
   reply(REPLY.flushed, web.send.mock.calls[1]![1], false)
   expect(await retry).toBe(false)
 })
-it('bridges cancellation ids and reports a rejected flush as a failure', async () => {
+async function preload() {
+  vi.resetModules()
   await import('../preload/index')
-  const api = electron.contextBridge.exposeInMainWorld.mock.calls[0]![1] as InkshellApi
+  return electron.contextBridge.exposeInMainWorld.mock.calls[0]![1] as InkshellApi
+}
+
+it('bridges cancellation ids and reports a rejected flush as a failure', async () => {
+  const api = await preload()
   const listener = vi.fn()
   const unsubscribe = api.canvas.onCancelled(listener)
   api.app.onFlush(async () => {
@@ -119,6 +126,41 @@ it('bridges cancellation ids and reports a rejected flush as a failure', async (
   )
   await event(EVENT.flushRequest, 'flush')
   expect(electron.ipcRenderer.send).toHaveBeenCalledWith(REPLY.flushed, 'flush', false)
+})
+
+it('exposes only public preferences and applies validated changes without clearing missing keys', () => {
+  expect(invoke(INVOKE.settingsGet, undefined)).toEqual({ theme: 'dark', cursor: 'crosshair' })
+  expect(() => invoke(INVOKE.settingsSet, { theme: 'light', cursor: 'unknown' })).toThrow()
+  expect(electron.nativeTheme.themeSource).toBe('system')
+  invoke(INVOKE.settingsSet, { theme: undefined, model: 'other' })
+  expect(store.settings.update).not.toHaveBeenCalled()
+  invoke(INVOKE.settingsSet, { cursor: undefined, theme: 'light', last: null })
+  expect(electron.nativeTheme.themeSource).toBe('light')
+  invoke(INVOKE.settingsSet, { theme: undefined, cursor: 'crosshair' })
+  expect(store.settings.update.mock.calls).toEqual([[{ theme: 'light' }], [{ cursor: 'crosshair' }]])
+  expect(electron.nativeTheme.themeSource).toBe('light')
+})
+
+it('bridges preferences and delivers Settings once when the window opens before React subscribes', async () => {
+  bridge.action('settings')
+  expect(web.send).not.toHaveBeenCalled()
+  const api = await preload()
+  await api.settings.get()
+  await api.settings.set({ cursor: 'arrow' })
+  expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+    [INVOKE.settingsGet],
+    [INVOKE.settingsSet, { cursor: 'arrow' }]
+  ])
+  web.emit('did-finish-load')
+  expect(web.send).toHaveBeenCalledWith(EVENT.menuAction, 'settings')
+  const menu = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === EVENT.menuAction)![1]
+  menu({}, 'settings')
+  const listener = vi.fn()
+  api.app.onMenu(listener)()
+  api.app.onMenu(listener)()
+  expect(listener.mock.calls).toEqual([['settings']])
+  bridge.action('settings')
+  expect(web.send).toHaveBeenCalledTimes(2)
 })
 
 it('accepts a 200,000 character message and rejects anything longer before saving', async () => {

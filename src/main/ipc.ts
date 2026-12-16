@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { ipcMain, type WebContents, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, nativeTheme, type WebContents, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { EVENT, INVOKE, REPLY } from '../shared/channels'
 import {
   canvasReplySchema,
+  changeSettingsSchema,
   notebookIdSchema,
   renameNotebookSchema,
   saveNotebookSchema,
+  settingsSchema,
   turnRequestSchema
 } from '../shared/schemas'
 import type { CanvasCommand, CanvasRequest, CanvasResult, MenuAction } from '../shared/types'
@@ -18,6 +20,7 @@ const unavailable = { ok: false, code: 'notebook-closed', message: 'Notebook is 
 
 export function installIpc(store: Sessions, client: AcpClient) {
   let contents: WebContents | undefined
+  let loaded = false
   const send = (channel: string, data: unknown) => {
     if (contents && !contents.isDestroyed()) contents.send(channel, data)
   }
@@ -89,6 +92,13 @@ export function installIpc(store: Sessions, client: AcpClient) {
     void client.warm()
     return turns.withActive(book)
   }
+  handle('settingsGet', () => settingsSchema.parse(store.settings.value))
+  handle('settingsSet', (value) => {
+    const { theme, cursor } = changeSettingsSchema.parse(value)
+    if (!theme && !cursor) return
+    if (theme) nativeTheme.themeSource = theme
+    return store.settings.update({ ...(theme && { theme }), ...(cursor && { cursor }) })
+  })
   handle('notebooksList', () => store.list())
   handle('notebooksOpen', (value) => store.open(notebookIdSchema.parse(value)).then(opened))
   handle('notebooksOpenLast', () => store.open().then(opened))
@@ -122,6 +132,10 @@ export function installIpc(store: Sessions, client: AcpClient) {
     attach(window: WebContents) {
       releaseRequests()
       contents = window
+      loaded = false
+      window.on('did-finish-load', () => {
+        if (contents === window) loaded = true
+      })
       const release = () => {
         if (contents === window) releaseRequests()
       }
@@ -134,7 +148,14 @@ export function installIpc(store: Sessions, client: AcpClient) {
     },
     flush,
     canvas,
-    action: (action: MenuAction) => send(EVENT.menuAction, action),
+    action(action: MenuAction) {
+      const web = contents
+      if (action === 'settings' && web && !loaded) {
+        web.once('did-finish-load', () => {
+          if (web === contents) send(EVENT.menuAction, action)
+        })
+      } else send(EVENT.menuAction, action)
+    },
     stopTurns: () => turns.stopAll(),
     close: () => {
       releaseRequests()

@@ -2,8 +2,7 @@ import { type RefObject, useEffect } from 'react'
 import { spaced } from './arrival'
 
 /** A field the student opened on purpose, such as a notebook's name, keeps its own text. */
-const isOwnField = (element: Element | null, box: HTMLTextAreaElement): boolean =>
-  element !== box && (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && !element.closest('.excalidraw')
+const isOwnField = (element: Element | null): element is HTMLInputElement => element instanceof HTMLInputElement
 
 /**
  * Text typed, pasted or dictated anywhere in the window goes into the reply box.
@@ -16,7 +15,9 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
     const keydown = (event: KeyboardEvent) => {
       const target = box.current
       const active = document.activeElement
-      if (!target || active === target || isOwnField(active, target)) return
+      if (!target || isOwnField(active)) return
+      // The browser reports a lost caret a moment late, and the key may already be here.
+      if (active === target) return keepCaret()
       if (event.metaKey || event.ctrlKey || event.altKey || (event.key.length !== 1 && event.key !== 'Backspace' && event.key !== 'Enter')) return
       // Space and Return press a button that was reached with Tab.
       if ((event.key === ' ' || event.key === 'Enter') && active instanceof HTMLButtonElement) return
@@ -26,7 +27,7 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
 
     const paste = (event: ClipboardEvent) => {
       const target = box.current
-      if (!target || isOwnField(document.activeElement, target)) return
+      if (!target || isOwnField(document.activeElement)) return
       const text = event.clipboardData?.getData('text/plain')
       // Only text has a place here, and the board must never receive a paste.
       event.stopImmediatePropagation()
@@ -41,8 +42,7 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
 
     // Pressing a control or the board must not take the keyboard away.
     const mousedown = (event: MouseEvent) => {
-      const field = (event.target as Element).closest('input, textarea')
-      if (field && !field.closest('.excalidraw')) return
+      if ((event.target as Element).closest('input, textarea')) return
       event.preventDefault()
       focus()
     }
@@ -50,19 +50,27 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
     // Clicking away from a field finishes it. This comes first, because the click may also close the field's menu.
     const pointerdown = (event: PointerEvent) => {
       const active = document.activeElement
-      if (box.current && active !== event.target && isOwnField(active, box.current)) (active as HTMLElement).blur()
+      if (active !== event.target && isOwnField(active)) active.blur()
     }
 
     // A field that closes gives the keyboard back.
     const focusout = (event: FocusEvent) => {
-      if (event.target !== box.current && !event.relatedTarget && document.hasFocus()) focus()
+      if (event.target !== box.current && !event.relatedTarget) focus()
     }
 
     const focusin = (event: FocusEvent) => {
       if ((event.target as Element).closest('.excalidraw')) focus()
     }
 
-    const drop = (event: DragEvent) => event.preventDefault()
+    // Excalidraw clears the text selection at every press, and a right click selects the word under it. Either takes
+    // the caret out of the box but leaves the focus there, and whatever is typed then goes nowhere.
+    let caret: [number, number] = [0, 0]
+    const keepCaret = () => {
+      const target = box.current
+      if (!target || document.activeElement !== target) return
+      if (target.parentElement!.contains(getSelection()!.anchorNode)) caret = [target.selectionStart, target.selectionEnd]
+      else target.setSelectionRange(...caret)
+    }
 
     focus()
     window.addEventListener('keydown', keydown, true)
@@ -71,9 +79,7 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
     window.addEventListener('mousedown', mousedown, true)
     window.addEventListener('focusin', focusin)
     window.addEventListener('focusout', focusout)
-    window.addEventListener('focus', focus)
-    window.addEventListener('dragover', drop, true)
-    window.addEventListener('drop', drop, true)
+    document.addEventListener('selectionchange', keepCaret)
     return () => {
       window.removeEventListener('keydown', keydown, true)
       window.removeEventListener('paste', paste, true)
@@ -81,9 +87,7 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
       window.removeEventListener('mousedown', mousedown, true)
       window.removeEventListener('focusin', focusin)
       window.removeEventListener('focusout', focusout)
-      window.removeEventListener('focus', focus)
-      window.removeEventListener('dragover', drop, true)
-      window.removeEventListener('drop', drop, true)
+      document.removeEventListener('selectionchange', keepCaret)
     }
   }, [box])
 }

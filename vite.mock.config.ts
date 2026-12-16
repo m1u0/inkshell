@@ -5,5 +5,5 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   root: 'src/renderer',
   plugins: [react()],
-  server: { port: 5199, strictPort: true, open: false }
+  server: { port: 5199, strictPort: true }
 })

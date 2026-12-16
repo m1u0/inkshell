@@ -37,7 +37,6 @@ export function attachPen(host: HTMLElement, api: ExcalidrawImperativeAPI, event
     const points = straightLine([0, 0], end) as unknown as Local[]
     const pressure = stroke.pressures.length ? stroke.pressures.reduce((a, b) => a + b) / stroke.pressures.length : 0.5
     mutateElement(stroke, { points, pressures: stroke.simulatePressure ? [] : points.map(() => pressure) })
-    api.updateScene({ appState: { newElement: stroke } })
   }
 
   const down = (event: PointerEvent) => {

@@ -45,17 +45,9 @@ const api: InkshellApi = {
   canvas: {
     onCancelled: (listener) => listen(EVENT.canvasCancelled, listener),
     onRequest: (handler) =>
-      listen(EVENT.canvasRequest, async (request: CanvasRequest) => {
-        const { requestId } = request
-        try {
-          ipcRenderer.send(REPLY.canvasReply, { requestId, result: await handler(request) })
-        } catch {
-          ipcRenderer.send(REPLY.canvasReply, {
-            requestId,
-            result: { ok: false, code: 'failed', message: 'Canvas request failed' }
-          })
-        }
-      })
+      listen(EVENT.canvasRequest, async (request: CanvasRequest) =>
+        ipcRenderer.send(REPLY.canvasReply, { requestId: request.requestId, result: await handler(request) })
+      )
   },
   app: {
     onMenu(listener) {

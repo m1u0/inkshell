@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join, parse } from 'node:path'
 import { z } from 'zod'
-import { notebookIdSchema, previewSchema, sceneSchema, renameNotebookSchema } from '../../shared/schemas'
+import { notebookIdSchema, previewSchema, sceneSchema } from '../../shared/schemas'
 import type { Message, Notebook, NotebookSummary, RenameNotebook, SaveNotebook } from '../../shared/types'
 import { memorySchema, type Memory } from '../acp/context'
 import { Settings, atomicWrite, readJson } from './settings'
@@ -33,24 +33,8 @@ const emptyScene = JSON.stringify({
   files: {}
 })
 
-// JSON.parse already constructed every value. Check the same file envelope as
-// sceneSchema without copying every stroke and its properties a second time.
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
-}
-
-function isScene(value: unknown) {
-  return (
-    record(value) &&
-    value.type === 'excalidraw' &&
-    value.version === 2 &&
-    typeof value.source === 'string' &&
-    Array.isArray(value.elements) &&
-    value.elements.every(record) &&
-    record(value.appState) &&
-    record(value.files) &&
-    Object.values(value.files).every(record)
-  )
 }
 
 async function readDocument(path: string) {
@@ -238,7 +222,7 @@ export class Sessions {
     const path = this.path(id, 'scene.excalidraw')
     const file = await readDocument(path)
     if (!file) return null
-    if (!isScene(file.value)) {
+    if (!sceneSchema.safeParse(file.value).success) {
       await this.repair(path, file.bytes, emptyScene)
       this.inspected.add(id)
       return null
@@ -263,9 +247,8 @@ export class Sessions {
     })
   }
 
-  rename(request: RenameNotebook) {
+  rename({ notebookId, title }: RenameNotebook) {
     return this.queue(async () => {
-      const { notebookId, title } = renameNotebookSchema.parse(request)
       const meta = { ...this.get(notebookId), title, named: true, updatedAt: Date.now() }
       await this.commit(meta)
       return summary(meta)

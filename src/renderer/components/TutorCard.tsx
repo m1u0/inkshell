@@ -236,13 +236,9 @@ export function TutorCard(props: Props) {
         <textarea
           ref={box}
           value={reply.draft}
-          onChange={(event) => {
-            const type = (event.nativeEvent as InputEvent).inputType
-            reply.change(event.target.value, type === 'insertFromPaste' || event.target.dataset.pasted === 'true')
-          }}
+          onChange={(event) => reply.change(event.target.value, event.target.dataset.pasted === 'true')}
           onKeyDown={onKeyDown}
           rows={1}
-          spellCheck={false}
           autoComplete="off"
         />
       </label>

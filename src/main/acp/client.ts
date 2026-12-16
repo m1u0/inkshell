@@ -505,14 +505,12 @@ export class AcpClient {
 
   async run(turn: Turn) {
     const { signal } = turn
-    signal.throwIfAborted()
     if (this.checking) await duringTurn(signal, this.checking)
     let id = turn.sessionId
     for (let attempt = 0; ; attempt++) {
       try {
         signal.throwIfAborted()
         await duringTurn(signal, this.connect())
-        signal.throwIfAborted()
         const key = turn.request.notebookId
         const session = await duringTurn(
           signal,
@@ -526,8 +524,6 @@ export class AcpClient {
         )
         const fresh = id !== session.id
         id = session.id
-        if (this.sessions.get(key) !== session) throw new Failure('crashed', 'agy exited during setup')
-        turn.signal.throwIfAborted()
         session.turn = turn
         try {
           return await this.prompt(session, turn, fresh)
@@ -597,7 +593,6 @@ export class AcpClient {
     )
     if (this.sessions.get(turn.request.notebookId) !== session)
       throw new Failure('crashed', 'agy exited during capture')
-    turn.signal.throwIfAborted()
     const dispatch = this.trackTools(turn, seen)
     session.tools = (command) => {
       if (session.turn !== turn || turn.signal.aborted) throw new Error('No active turn')

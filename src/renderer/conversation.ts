@@ -69,7 +69,7 @@ export function useConversation(notebook: Notebook, penRests: () => Promise<void
           if (now?.turnId !== event.turnId) return now
           if (event.type === 'activity') return { ...now, activity: event.activity }
           if (event.type === 'text') return { ...now, text: event.text }
-          if (event.type === 'error') return { ...now, text: '', error: event.error.kind }
+          if (event.type === 'error') return { ...now, text: '', error: event.error }
           if (event.type === 'cancelled' && !event.message) return null
           return { ...now, text: event.message!.text, done: event.message }
         })

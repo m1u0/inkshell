@@ -1,9 +1,10 @@
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron, type ElectronApplication, test as base, expect, type Page } from '@playwright/test'
+import type { KeyboardInputEvent, MouseInputEvent } from 'electron'
 
-export type Point = [number, number]
+type Point = [number, number]
 
 interface SavedElement {
   type: string
@@ -15,7 +16,7 @@ interface SavedElement {
 }
 
 /** The built app with its own empty data folder, and a pen. */
-export class Desk {
+class Desk {
   app!: ElectronApplication
   page!: Page
   constructor(readonly data: string) {}
@@ -28,11 +29,54 @@ export class Desk {
     await expect(this.page.locator('.tutor-card')).toBeVisible()
   }
 
+  /**
+   * The mouse and the letters go in the way Electron delivers real ones. Playwright's own also give the page the
+   * focus at every press, which would hide the app losing it.
+   */
+  private async input(...events: (MouseInputEvent | KeyboardInputEvent)[]) {
+    await this.app.evaluate(({ BrowserWindow }, all) => {
+      for (const event of all) BrowserWindow.getAllWindows()[0]!.webContents.sendInputEvent(event)
+    }, events)
+    // No hand is faster than a frame.
+    await this.page.evaluate(() => new Promise(requestAnimationFrame))
+  }
+
+  private at: Point = [0, 0]
+  private held: 'left' | 'right' | null = null
+
+  async move([x, y]: Point, steps = 1) {
+    const [fromX, fromY] = this.at
+    for (let i = 1; i <= steps; i++) {
+      this.at = [Math.round(fromX + ((x - fromX) * i) / steps), Math.round(fromY + ((y - fromY) * i) / steps)]
+      await this.input({ type: 'mouseMove', x: this.at[0], y: this.at[1], ...(this.held && { button: this.held, modifiers: [`${this.held}buttondown`] }) })
+    }
+  }
+
+  async press(button: 'left' | 'right' = 'left') {
+    await this.input({ type: 'mouseDown', x: this.at[0], y: this.at[1], button, clickCount: 1 })
+    this.held = button
+  }
+
+  async release() {
+    await this.input({ type: 'mouseUp', x: this.at[0], y: this.at[1], button: this.held!, clickCount: 1 })
+    this.held = null
+  }
+
+  async tap(at: Point, button: 'left' | 'right' = 'left') {
+    await this.move(at)
+    await this.press(button)
+    await this.release()
+  }
+
   async draw(...corners: Point[]) {
-    await this.page.mouse.move(...corners[0]!)
-    await this.page.mouse.down()
-    for (const [i, to] of corners.entries()) if (i) await this.page.mouse.move(...to, { steps: 8 })
-    await this.page.mouse.up()
+    await this.move(corners[0]!)
+    await this.press()
+    for (const to of corners.slice(1)) await this.move(to, 8)
+    await this.release()
+  }
+
+  async type(words: string) {
+    for (const keyCode of words) await this.input({ type: 'keyDown', keyCode }, { type: 'char', keyCode }, { type: 'keyUp', keyCode })
   }
 
   /** Chooses an item from the menu bar. */
@@ -45,17 +89,14 @@ export class Desk {
   }
 
   async say(words: string) {
-    await this.page.keyboard.type(words)
+    await this.type(words)
     await this.page.keyboard.press('Enter')
   }
 
   /** Where each notebook is kept. */
   async folders() {
     const root = join(this.data, 'sessions')
-    const paths = (await readdir(root)).map((name) => join(root, name))
-    const kept: string[] = []
-    for (const path of paths) if ((await stat(path)).isDirectory()) kept.push(path)
-    return kept
+    return (await readdir(root)).map((name) => join(root, name))
   }
 
   /** Everything on disk, from every notebook. */
@@ -74,7 +115,6 @@ export class Desk {
 }
 
 export const test = base.extend<{ desk: Desk }>({
-  // eslint-disable-next-line no-empty-pattern
   desk: async ({}, use) => {
     const data = await mkdtemp(join(tmpdir(), 'inkshell-e2e-'))
     const desk = new Desk(data)

@@ -21,10 +21,7 @@ export class FormulaWorker {
   }
 
   private convert(latex: string, scale?: number) {
-    const worker = (this.worker ??= createWorker({
-      workerData: { inkshellMath: true },
-      resourceLimits: { maxOldGenerationSizeMb: 160 }
-    }))
+    const worker = (this.worker ??= createWorker({ resourceLimits: { maxOldGenerationSizeMb: 160 } }))
     return new Promise<Formula>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(timeout)

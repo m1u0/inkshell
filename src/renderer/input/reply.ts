@@ -82,7 +82,7 @@ export function useReply(options: Options): Reply {
     if (sending !== 'due' || !options.canSend) return
     const text = latest.current.draft.trim()
     clear()
-    if (text) latest.current.onSend(text)
+    latest.current.onSend(text)
   }, [sending, options.canSend, clear])
 
   useEffect(() => () => clearTimeout(timer.current), [])

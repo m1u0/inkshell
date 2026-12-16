@@ -1,4 +1,4 @@
-import { parentPort, workerData } from 'node:worker_threads'
+import { parentPort } from 'node:worker_threads'
 import { mathjax } from 'mathjax-full/js/mathjax.js'
 import { TeX } from 'mathjax-full/js/input/tex.js'
 import { SVG } from 'mathjax-full/js/output/svg.js'
@@ -45,11 +45,10 @@ export function renderMath(latex: string, scale = 1) {
 }
 
 // Electron-vite builds this module as an independent worker entry point.
-if (workerData?.inkshellMath)
-  parentPort?.on('message', ({ latex, scale }) => {
-    try {
-      parentPort!.postMessage({ value: renderMath(latex, scale) })
-    } catch (error) {
-      parentPort!.postMessage({ error: String(error) })
-    }
-  })
+parentPort?.on('message', ({ latex, scale }) => {
+  try {
+    parentPort!.postMessage({ value: renderMath(latex, scale) })
+  } catch (error) {
+    parentPort!.postMessage({ error: String(error) })
+  }
+})

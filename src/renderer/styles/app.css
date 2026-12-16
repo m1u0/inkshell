@@ -18,8 +18,6 @@ body {
   font-family: var(--font);
   letter-spacing: var(--tracking);
   -webkit-font-smoothing: antialiased;
-  /* A right click or a pen's side button selects the word under it, and typing would then go nowhere. */
-  user-select: none;
 }
 
 button,
@@ -37,6 +35,7 @@ textarea {
 
 button {
   cursor: default;
+  user-select: none;
 }
 
 button:focus-visible {
@@ -156,8 +155,6 @@ button:focus-visible {
 }
 
 .board {
-  /* Excalidraw stacks its own layers; keep them all underneath the interface. */
-  isolation: isolate;
   animation: page var(--t-page) ease-out;
 }
 
@@ -167,7 +164,7 @@ button:focus-visible {
   }
 }
 
-/* The loop goes over the ink, whatever layers Excalidraw gives itself. */
+/* Excalidraw stacks its own layers; keep them all underneath the loop and the interface. */
 .board-canvas {
   isolation: isolate;
 }

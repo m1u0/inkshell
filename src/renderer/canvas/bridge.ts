@@ -13,7 +13,7 @@ import { boardOf, capture, viewportOf, wholeBoard } from './snapshot'
 type Skeleton = NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number]
 type Insert<T extends CanvasCommand['type']> = Extract<CanvasCommand, { type: T }>
 
-export interface Surroundings {
+interface Surroundings {
   /** The card, in window coordinates. */
   card(): Rect | null
   /** Resolves when the student has stopped writing. */
@@ -58,7 +58,7 @@ async function runCapture(api: ExcalidrawImperativeAPI, command: Insert<'capture
   const area = command.area === 'viewport' ? viewportOf(api) : command.area === 'full' ? wholeBoard(api) : command.area
   // Read before drawing the image, so the two always describe the same moment.
   const board = boardOf(api)
-  return { ok: true, type: 'capture', image: area && area.width > 0 && area.height > 0 ? await capture(api, area, command) : null, board }
+  return { ok: true, type: 'capture', image: area && (await capture(api, area, command)), board }
 }
 
 function roomOn(api: ExcalidrawImperativeAPI, around: Surroundings): Room {
@@ -189,26 +189,18 @@ function place(
 
 /** A short fade so the eye finds what arrived. It is not part of the undo history, and it is never saved half done. */
 function fadeIn(api: ExcalidrawImperativeAPI, ids: Set<string>) {
-  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const length = amount('--t-mark')
   const start = performance.now()
-  let over = false
-  const show = (part: number) => {
-    over = part >= 1
+  const step = () => {
+    const part = Math.min(1, (performance.now() - start) / length)
     api.updateScene({
       elements: api
         .getSceneElementsIncludingDeleted()
         .map((element) => (ids.has(element.id) ? newElementWith(element, { opacity: Math.round(part * 100) }) : element)),
       captureUpdate: CaptureUpdateAction.NEVER
     })
-  }
-  const step = () => {
-    if (over) return
-    // A stroke that starts mid-fade must not be disturbed, so the fade finishes at once.
-    show(api.getAppState().cursorButton === 'down' ? 1 : Math.min(1, (performance.now() - start) / length))
-    requestAnimationFrame(step)
+    if (part < 1) requestAnimationFrame(step)
   }
   step()
-  // Frames stop when the window is hidden. This does not.
-  setTimeout(() => over || show(1), length * 2)
 }

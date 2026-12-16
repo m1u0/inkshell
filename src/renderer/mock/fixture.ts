@@ -7,7 +7,7 @@ const DAY = 86_400_000
 const ink = data.ink as unknown as Record<string, Point[][]>
 let serial = 0
 
-function stroke(points: Point[], strokeWidth = 0.667) {
+function stroke(points: Point[]) {
   const [x, y] = points[0]!
   const local = points.map(([px, py]) => [px - x, py - y])
   const xs = local.map((p) => p[0]!)
@@ -15,7 +15,7 @@ function stroke(points: Point[], strokeWidth = 0.667) {
   serial++
   return {
     id: `stroke-${serial}`, type: 'freedraw', x, y, width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), angle: 0,
-    strokeColor: '#1e222b', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth, strokeStyle: 'solid', roughness: 0, opacity: 100,
+    strokeColor: '#1e222b', backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 0.667, strokeStyle: 'solid', roughness: 0, opacity: 100,
     groupIds: [], frameId: null, index: null, roundness: null, seed: serial, version: 1, versionNonce: serial, isDeleted: false, boundElements: null,
     updated: 1, link: null, locked: false, points: local, pressures: [], simulatePressure: true, lastCommittedPoint: local.at(-1)
   }
@@ -29,14 +29,14 @@ const circuit = {
 const say = (prefix: string, ...texts: [Message['author'], string][]): Message[] =>
   texts.map(([author, text], i) => ({ id: `${prefix}-${i}`, author, text, createdAt: 0 }))
 
-function book(prefix: string, title: string, age: number, strokes: Point[][], messages: Message[], view: string, extra: object[] = []): Notebook {
+function book(title: string, age: number, strokes: Point[][], messages: Message[], view: string, extra: object[] = []): Notebook {
   const path = strokes.map((points) => `M${points.map((p) => p.join(' ')).join('L')}`).join('')
   return {
     id: crypto.randomUUID(), title, named: true, createdAt: Date.now() - age, updatedAt: Date.now() - age,
     preview: { viewBox: view, path },
     scene: JSON.stringify({
       type: 'excalidraw', version: 2, source: 'inkshell', appState: {},
-      elements: [...extra, ...strokes.map((points) => stroke(points))] as never,
+      elements: [...extra, ...strokes.map(stroke)] as never,
       files: { circuit: { id: 'circuit', mimeType: 'image/svg+xml', dataURL: `data:image/svg+xml;base64,${btoa(data.circuit)}`, created: 0 } }
     }),
     scroll: { x: 0, y: 0 }, messages, activeTurn: null
@@ -44,14 +44,14 @@ function book(prefix: string, title: string, age: number, strokes: Point[][], me
 }
 
 export const notebooks = (): Notebook[] => [
-  book('rc', 'RC low-pass transfer function', 120_000, [...ink.scratch!, ...ink.rc!], say('rc',
+  book('RC low-pass transfer function', 120_000, [...ink.scratch!, ...ink.rc!], say('rc',
     ['tutor', 'Find $V_{\\text{out}}(s)/V_{\\text{in}}(s)$ for this circuit. Start with KVL around the loop.'],
     ['student', 'I get one over sRC minus one.'],
     ['tutor', 'Your loop equation is sound, and so is taking the output across the capacitor. But your result has a pole at $s = +1/RC$, which says something about how the circuit behaves on its own.\n\nIf $V_{\\text{in}}$ steps to 1 V, what does $v_{\\text{out}}(t)$ do as $t \\to \\infty$, and does that fit a resistor and a capacitor?']
   ), '535 342 343 245', [circuit]),
-  book('long', 'Block on a rough incline', DAY, ink.incline!, say('long', ['tutor', LONG]), '541 424 336 240'),
-  book('eig', 'Eigenvalues of a 2×2 matrix', 3 * DAY, ink.eig!, say('eig', ['tutor', '$\\lambda = 2, 5$ is right. Before you look for the eigenvectors, what should $(A - 2I)v = 0$ tell you about the two rows of $A - 2I$?']), '539 339 427 305'),
-  book('four', 'Fourier series, square wave', 13 * DAY, ink.four!, say('four', ['tutor', 'Every even $b_n$ vanishes. Can you see that from the drawing, without the integral?']), '541 392 392 280')
+  book('Block on a rough incline', DAY, ink.incline!, say('long', ['tutor', LONG]), '541 424 336 240'),
+  book('Eigenvalues of a 2×2 matrix', 3 * DAY, ink.eig!, say('eig', ['tutor', '$\\lambda = 2, 5$ is right. Before you look for the eigenvectors, what should $(A - 2I)v = 0$ tell you about the two rows of $A - 2I$?']), '539 339 427 305'),
+  book('Fourier series, square wave', 13 * DAY, ink.four!, say('four', ['tutor', 'Every even $b_n$ vanishes. Can you see that from the drawing, without the integral?']), '541 392 392 280')
 ]
 
 const LONG =

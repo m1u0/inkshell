@@ -100,11 +100,11 @@ export function layoutHeader(board: BoardState) {
   ]
 }
 
-export function canvasHeader(
+function canvasHeader(
   request: TurnRequest,
   changes: Changes,
   pictures: Picture[],
-  unavailable = false
+  unavailable: boolean
 ) {
   const lines = ['[Canvas Context]', 'Viewport ' + rect(request.board.viewport)]
   for (const [name, marks] of [

@@ -21,13 +21,11 @@ export async function confirmClose(
         : 'If you close this window now, those changes will be lost.',
       buttons: ['Try Again', 'Keep Working', quitting ? 'Quit Without Saving' : 'Close Without Saving'],
       defaultId: 1,
-      cancelId: 1,
-      noLink: true
+      cancelId: 1
     }
-    const { response } =
-      window && !window.isDestroyed()
-        ? await dialog.showMessageBox(window, options)
-        : await dialog.showMessageBox(options)
+    const { response } = window
+      ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options)
     if (response !== 0) return response === 2 ? 'discard' : 'keep'
   }
 }

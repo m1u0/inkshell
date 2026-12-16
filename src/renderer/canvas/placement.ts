@@ -18,7 +18,7 @@ export interface Room {
   card: Rect | null
 }
 
-export interface Spot {
+interface Spot {
   x: number
   y: number
   scale: number

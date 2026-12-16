@@ -23,7 +23,7 @@ test('a whole turn: write, ask, get an answer and marks on the board, and find i
 test('a circle drawn while answering points at something and is never kept', async ({ desk }) => {
   await desk.launch()
   await desk.draw([600, 300], [720, 300])
-  await desk.page.keyboard.type('What about ')
+  await desk.type('What about ')
   await desk.draw([580, 270], [740, 270], [740, 330], [580, 330], [580, 272])
   await expect(desk.page.locator('.board-loop path')).toHaveAttribute('d', /^M/)
   await desk.say('this?')
@@ -36,7 +36,7 @@ test('dictated words send themselves, typed words wait', async ({ desk }) => {
   await desk.launch()
   await desk.page.keyboard.insertText('I think the sign is wrong.')
   await expect(desk.page.locator('.message')).toContainText('What is', { timeout: 10_000 })
-  await desk.page.keyboard.type('I think')
+  await desk.type('I think')
   await desk.page.waitForTimeout(3500)
   await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('I think')
 })
@@ -75,15 +75,17 @@ test('the pointer says what the next press will do', async ({ desk }) => {
     BrowserWindow.getAllWindows()[0]!.webContents.on('cursor-changed', (_event, type, image) => (seen.pointer = type === 'custom' ? image!.toDataURL() : type))
   })
   const pointerAt = async (x: number, y: number) => {
-    await desk.page.mouse.move(x, y, { steps: 2 })
+    await desk.move([x, y], 2)
     await desk.page.waitForTimeout(150)
     return desk.app.evaluate(() => (globalThis as { pointer?: string }).pointer)
   }
+  // Off the board first, so that coming onto it is a change.
+  expect(await pointerAt(150, 20)).toBe('pointer')
   await desk.draw([600, 300], [700, 305])
   const pen = await pointerAt(640, 500)
-  await desk.page.mouse.down({ button: 'right' })
+  await desk.press('right')
   const erasing = await pointerAt(660, 510)
-  await desk.page.mouse.up({ button: 'right' })
+  await desk.release()
   expect(erasing).not.toBe(pen)
   expect(await pointerAt(640, 500)).toBe(pen)
 
@@ -94,9 +96,9 @@ test('the pointer says what the next press will do', async ({ desk }) => {
   await desk.menu('select')
   await expect(desk.page.locator('.board')).toHaveAttribute('data-tool', 'select')
   expect(await pointerAt(640, 500)).toBe('crosshair')
-  await desk.page.mouse.click(650, 302)
+  await desk.tap([650, 302])
   expect(await pointerAt(655, 303)).toBe('grab')
-  await desk.page.mouse.down()
+  await desk.press()
   expect(await pointerAt(680, 340)).toBe('grabbing')
 })
 

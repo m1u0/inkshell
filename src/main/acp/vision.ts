@@ -1,14 +1,14 @@
 import type { BoardMark, BoardState, Pointing, Rect } from '../../shared/types'
 
-export const right = (r: Rect) => r.x + r.width
-export const bottom = (r: Rect) => r.y + r.height
+const right = (r: Rect) => r.x + r.width
+const bottom = (r: Rect) => r.y + r.height
 export const contains = (outer: Rect, inner: Rect) =>
   outer.x <= inner.x && outer.y <= inner.y && right(outer) >= right(inner) && bottom(outer) >= bottom(inner)
 
-export const overlaps = (a: Rect, b: Rect) =>
+const overlaps = (a: Rect, b: Rect) =>
   right(a) >= b.x && right(b) >= a.x && bottom(a) >= b.y && bottom(b) >= a.y
 
-export function union(a: Rect, b: Rect): Rect {
+function union(a: Rect, b: Rect): Rect {
   const x = Math.min(a.x, b.x)
   const y = Math.min(a.y, b.y)
   return { x, y, width: Math.max(right(a), right(b)) - x, height: Math.max(bottom(a), bottom(b)) - y }

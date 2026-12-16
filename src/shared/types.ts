@@ -20,7 +20,6 @@ export type RenameNotebook = z.infer<typeof s.renameNotebookSchema>
 export type TurnRequest = z.infer<typeof s.turnRequestSchema>
 export type CanvasCommand = z.infer<typeof s.canvasCommandSchema>
 export type CanvasResult = z.infer<typeof s.canvasResultSchema>
-export type CanvasReply = z.infer<typeof s.canvasReplySchema>
 export type Settings = z.infer<typeof s.settingsSchema>
 
 /** Stored on every element the tutor creates, as `customData.inkshell`. Anything without it is the student's. */
@@ -117,12 +116,12 @@ export type TutorEvent = { notebookId: string; turnId: string } & (
   /** The turn was cancelled. Any text so far was saved as `message`. */
   | { type: 'cancelled'; message: Message | null }
   /** The student's message is saved; retry by sending the same turnId. */
-  | { type: 'error'; error: { kind: TutorErrorKind; detail: string } }
+  | { type: 'error'; error: TutorErrorKind }
 )
 
 // ---- Canvas and menu
 
-/** Main → renderer. Exactly one `CanvasReply` with the same requestId answers it. */
+/** Main → renderer. Exactly one reply with the same requestId answers it. */
 export interface CanvasRequest {
   requestId: string
   notebookId: string
@@ -134,7 +133,7 @@ export interface CanvasRequest {
 /** Menu bar items the renderer carries out. Mode, model and export stay in main. */
 export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings'
 
-export type Unsubscribe = () => void
+type Unsubscribe = () => void
 
 // ---- The bridge
 

@@ -15,7 +15,7 @@ const WORDS: Record<Activity['kind'], string> = {
 }
 
 /** What the tutor is doing, in a few words. */
-export const describe = ({ kind, about }: Activity): string => (kind === 'drawing' && about ? `Drawing: ${about}` : WORDS[kind])
+const describe = ({ kind, about }: Activity): string => (kind === 'drawing' && about ? `Drawing: ${about}` : WORDS[kind])
 
 /** One quiet line under the student's words while the tutor works. */
 export function ActivityLine({ activity }: { activity: Activity }) {
@@ -32,7 +32,7 @@ export function ActivityLine({ activity }: { activity: Activity }) {
 const isTool = ({ kind }: Activity): boolean => kind !== 'starting' && kind !== 'reading' && kind !== 'thinking'
 
 /** What is still to be shown once something new happens. Tools keep their turn; "thinking" in between says nothing new. */
-export const inTurn = (waiting: readonly Activity[], news: Activity): Activity[] => [...waiting.filter(isTool), news]
+const inTurn = (waiting: readonly Activity[], news: Activity): Activity[] => [...waiting.filter(isTool), news]
 
 /** Follows the activity, but shows each step long enough to read: a tool can come and go within milliseconds. */
 function useSteady(activity: Activity): Activity {
@@ -56,12 +56,6 @@ function useSteady(activity: Activity): Activity {
     }
     if (!timer.current) advance()
   }, [activity])
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current)
-      timer.current = 0
-    },
-    []
-  )
+  useEffect(() => () => clearTimeout(timer.current), [])
   return shown
 }

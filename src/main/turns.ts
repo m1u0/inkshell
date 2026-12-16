@@ -35,12 +35,10 @@ export class Turns {
 
   async send(request: TurnRequest) {
     const { notebookId, turnId, text } = request
-    if (this.active.has(notebookId) || [...this.active.values()].some((t) => t.turnId === turnId))
-      throw new Error('A turn is already running')
+    if (this.active.has(notebookId)) throw new Error('A turn is already running')
     const controller = new AbortController()
     const activity = new TurnActivity((value) => {
-      if (!controller.signal.aborted && this.active.get(notebookId)?.turnId === turnId)
-        this.emit({ notebookId, turnId, type: 'activity', activity: value })
+      if (!controller.signal.aborted) this.emit({ notebookId, turnId, type: 'activity', activity: value })
     })
     const active: Active = { turnId, text: '', controller, activity }
     this.active.set(notebookId, active)
@@ -104,7 +102,7 @@ export class Turns {
       if (signal.aborted) this.emit({ ...ids, type: 'cancelled', message: message.text ? message : null })
       else this.emit({ ...ids, type: 'done', message })
     } catch (error) {
-      this.emit({ ...ids, type: 'error', error: tutorError(error) })
+      this.emit({ ...ids, type: 'error', error: tutorError(error).kind })
     }
   }
 

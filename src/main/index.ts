@@ -75,13 +75,13 @@ async function start() {
   let quitting = false
   let finished = false
   async function requestClose(quit: boolean) {
-    if (saving || quitting) return
+    if (saving) return
     saving = true
     const win = window
     try {
       const confirmed = await confirmClose(win, quit, async () => {
         if (!(await bridge.flush())) return false
-        if (win && !win.isDestroyed()) await store.settings.update({ bounds: win.getNormalBounds() })
+        if (win) await store.settings.update({ bounds: win.getNormalBounds() })
         if (quit) await bridge.stopTurns()
         // A renderer flush can overlap an autosave that is already in main.
         await store.drain()
@@ -90,12 +90,12 @@ async function start() {
       if (confirmed === 'keep') return
       if (confirmed === 'discard') store.discardFailedSave(store.current)
       if (!quit) {
-        if (win && !win.isDestroyed()) win.destroy()
+        win?.destroy()
         return
       }
       quitting = true
       // No further input can be saved while the agent and workers exit.
-      if (win && !win.isDestroyed()) win.destroy()
+      win?.destroy()
       try {
         await bridge.close()
         server.close()
@@ -147,13 +147,6 @@ async function start() {
     })
     web.on('will-redirect', (event) => event.preventDefault())
     web.on('will-attach-webview', (event) => event.preventDefault())
-    web.on('before-input-event', (event, input) => {
-      if ((input.meta || input.control) && ['=', '+', '-', '0'].includes(input.key)) event.preventDefault()
-    })
-    web.on('did-finish-load', () => {
-      web.setZoomFactor(1)
-      void web.setVisualZoomLevelLimits(1, 1).catch(console.error)
-    })
     win.on('close', (event) => {
       if (finished) return
       event.preventDefault()
@@ -169,9 +162,8 @@ async function start() {
   nativeTheme.on('updated', () => window?.setBackgroundColor(paper()))
   app.on('activate', activate)
   app.on('second-instance', activate)
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
-  })
+  // Electron would quit. A Mac app stays open without a window.
+  app.on('window-all-closed', () => {})
   app.on('before-quit', (event) => {
     if (finished) return
     event.preventDefault()

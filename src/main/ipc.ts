@@ -20,7 +20,6 @@ const unavailable = { ok: false, code: 'notebook-closed', message: 'Notebook is 
 
 export function installIpc(store: Sessions, client: AcpClient) {
   let contents: WebContents | undefined
-  let loaded = false
   const send = (channel: string, data: unknown) => {
     if (contents && !contents.isDestroyed()) contents.send(channel, data)
   }
@@ -29,7 +28,7 @@ export function installIpc(store: Sessions, client: AcpClient) {
 
   const pending = new Map<
     string,
-    { notebookId: string; turnId: string | null; finish: (result: CanvasResult, replied?: boolean) => void }
+    { notebookId: string; finish: (result: CanvasResult, replied?: boolean) => void }
   >()
   function canvas(notebookId: string, turnId: string | null, command: CanvasCommand, signal?: AbortSignal) {
     return new Promise<CanvasResult>((resolve) => {
@@ -49,7 +48,7 @@ export function installIpc(store: Sessions, client: AcpClient) {
         if (!replied) send(EVENT.canvasCancelled, requestId)
       }
       signal?.addEventListener('abort', cancel, { once: true })
-      pending.set(requestId, { notebookId, turnId, finish })
+      pending.set(requestId, { notebookId, finish })
       send(EVENT.canvasRequest, { requestId, notebookId, turnId, command } satisfies CanvasRequest)
     })
   }
@@ -107,7 +106,6 @@ export function installIpc(store: Sessions, client: AcpClient) {
   handle('notebooksSave', (value) => store.save(saveNotebookSchema.parse(value)))
   handle('notebooksRemove', async (value) => {
     const id = notebookIdSchema.parse(value)
-    for (const entry of pending.values()) if (entry.notebookId === id) entry.finish(unavailable)
     await turns.stop(id)
     await store.remove(id)
   })
@@ -116,12 +114,7 @@ export function installIpc(store: Sessions, client: AcpClient) {
   handle('tutorSignIn', () => client.signIn())
   handle('tutorRecheck', () => client.check())
   handle('tutorSend', (value) => turns.send(turnRequestSchema.parse(value)))
-  handle('tutorCancel', (value) => {
-    const id = z.uuid().parse(value)
-    turns.cancel(id)
-    for (const entry of pending.values())
-      if (entry.turnId === id) entry.finish({ ok: false, code: 'failed', message: 'Turn cancelled' })
-  })
+  handle('tutorCancel', (value) => turns.cancel(z.uuid().parse(value)))
 
   function releaseRequests() {
     for (const entry of pending.values()) entry.finish(unavailable)
@@ -132,10 +125,6 @@ export function installIpc(store: Sessions, client: AcpClient) {
     attach(window: WebContents) {
       releaseRequests()
       contents = window
-      loaded = false
-      window.on('did-finish-load', () => {
-        if (contents === window) loaded = true
-      })
       const release = () => {
         if (contents === window) releaseRequests()
       }
@@ -148,14 +137,7 @@ export function installIpc(store: Sessions, client: AcpClient) {
     },
     flush,
     canvas,
-    action(action: MenuAction) {
-      const web = contents
-      if (action === 'settings' && web && !loaded) {
-        web.once('did-finish-load', () => {
-          if (web === contents) send(EVENT.menuAction, action)
-        })
-      } else send(EVENT.menuAction, action)
-    },
+    action: (action: MenuAction) => send(EVENT.menuAction, action),
     stopTurns: () => turns.stopAll(),
     close: () => {
       releaseRequests()

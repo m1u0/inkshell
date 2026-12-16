@@ -106,7 +106,7 @@ export const placementSchema = z.union([
 ])
 
 /** Ink is the student's own black. Mark is the tutor's amber. There is no other choice. */
-export const elementColorSchema = z.enum(['ink', 'mark'])
+const elementColorSchema = z.enum(['ink', 'mark'])
 
 /**
  * The strict subset of Excalidraw skeletons the tutor may draw.
@@ -190,11 +190,11 @@ export const canvasCommandSchema = z.discriminatedUnion('type', [
   })
 ])
 
-export const canvasFailureSchema = z.object({
+const canvasFailureSchema = z.object({
   ok: z.literal(false),
   /** Written for the tutor, so it can correct itself. */
   message: z.string(),
-  code: z.enum(['notebook-closed', 'not-found', 'not-yours', 'invalid', 'failed'])
+  code: z.enum(['notebook-closed', 'not-found', 'not-yours', 'failed'])
 })
 
 export const canvasResultSchema = z.union([

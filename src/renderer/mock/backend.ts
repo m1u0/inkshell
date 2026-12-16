@@ -3,7 +3,7 @@ import { notebooks as fixtures, REPLIES } from './fixture'
 
 /**
  * A stand-in for main and the tutor, for working on the interface in a plain browser.
- * ?notebook=rc|blank|long  ?status=missing|signed-out|signing-in|broken  ?fail=offline|limit|…
+ * ?notebook=rc|long|eig|four|blank  ?status=missing|signed-out|signing-in|broken  ?fail=offline|limit|…  ?delay=ms
  */
 const query = new URLSearchParams(location.search)
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -26,7 +26,6 @@ export function installMock(): void {
   const statuses = emitter<TutorStatus>()
   const events = emitter<TutorEvent>()
   let draw: ((request: CanvasRequest) => Promise<CanvasResult>) | null = null
-  let flush: (() => Promise<void>) | null = null
   let turns = 0
   let settings: Settings = { theme: 'system', cursor: 'dot' }
   let cancelled = ''
@@ -96,7 +95,6 @@ export function installMock(): void {
       onStatus: statuses.on,
       send: async (request) => {
         const { turnId, notebookId, text } = request
-        ;(window as unknown as { sent: unknown[] }).sent = [...((window as unknown as { sent?: unknown[] }).sent ?? []), request]
         const notebook = find(notebookId)
         if (!notebook.messages.some((message) => message.id === turnId)) {
           notebook.messages.push({ id: turnId, author: 'student', text, createdAt: Date.now() })
@@ -117,7 +115,7 @@ export function installMock(): void {
       get: async () => settings,
       set: async (change) => void (settings = { ...settings, ...change })
     },
-    app: { onMenu: () => () => {}, onFlush: (handler) => ((flush = handler), () => void (flush = null)) }
+    app: { onMenu: () => () => {}, onFlush: () => () => {} }
   }
 
   async function answer(notebook: Notebook, turnId: string) {
@@ -129,7 +127,7 @@ export function installMock(): void {
     doing('thinking')
     await wait(delay / 2)
     const fail = query.get('fail') as TutorErrorKind | null
-    if (fail && turns++ === 0) return events.emit({ type: 'error', ...at, error: { kind: fail, detail: 'mock' } })
+    if (fail && turns++ === 0) return events.emit({ type: 'error', ...at, error: fail })
     const reply = REPLIES[turns++ % REPLIES.length]!
     for (const command of reply.draw) {
       doing(command.type === 'highlight' ? 'marking' : 'drawing', 'label' in command ? command.label : null)
@@ -148,5 +146,4 @@ export function installMock(): void {
   }
 
   window.inkshell = api
-  Object.assign(window, { mock: { draw: (request: CanvasRequest) => draw?.(request), flush: () => flush?.(), setStatus, books } })
 }

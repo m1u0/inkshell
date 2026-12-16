@@ -4,7 +4,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { BoardState, NotebookPreview, Png, Point, Pointing, Rect, Scene } from '../../shared/types'
 import { boardColor, PEN_COLORS } from './ink'
 import { boxOf, isInk, strokePoints, tutorMark } from './elements'
-import { boundsOf, grow, overlaps, right, bottom, union } from './geometry'
+import { boundsOf, grow, overlaps, union } from './geometry'
 import { type Loop, loopPath, thin } from './pointing'
 
 /** Longest edge of an image, unless main asks for another. */
@@ -54,7 +54,7 @@ interface CaptureOptions {
 }
 
 /** A picture of one part of the board, always in light colors. Null when nothing is drawn there. */
-export async function capture(api: ExcalidrawImperativeAPI, area: Rect, { maxEdge = MAX_EDGE, faint = [], loop }: CaptureOptions = {}): Promise<Png | null> {
+export async function capture(api: ExcalidrawImperativeAPI, area: Rect, { maxEdge = MAX_EDGE, faint = [], loop }: CaptureOptions): Promise<Png | null> {
   const faded = new Set(faint)
   const elements = settled(api)
     .filter((element) => overlaps(grow(boxOf(element), 4), area))
@@ -144,5 +144,5 @@ export function previewOf(elements: readonly ExcalidrawElement[]): NotebookPrevi
     .filter((element) => overlaps(boxOf(element), view))
     .map((element) => `M${thin(strokePoints(element), 24).map(([x, y]) => `${Math.round(x)} ${Math.round(y)}`).join('L')}`)
     .join('')
-  return { viewBox: [view.x, view.y, right(view) - view.x, bottom(view) - view.y].map(Math.round).join(' '), path: path.slice(0, 200_000) }
+  return { viewBox: [view.x, view.y, view.width, view.height].map(Math.round).join(' '), path: path.slice(0, 200_000) }
 }

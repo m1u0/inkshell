@@ -26,7 +26,6 @@ const turnId = randomUUID()
 const store = {
   current: id,
   settings: { value: { theme: 'dark', cursor: 'crosshair', model: 'private', last: id }, update: vi.fn() },
-  remove: vi.fn(),
   open: vi.fn(async (id: string) => ({ id })),
   save: vi.fn()
 }
@@ -48,20 +47,18 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-it.each(['turn', 'timeout', 'remove', 'switch', 'reload', 'gone', 'replace', 'close'])(
+it.each(['turn', 'timeout', 'switch', 'reload', 'gone', 'replace', 'close'])(
   'revokes a waiting drawing exactly once on %s, even if a late reply arrives',
   async (reason) => {
-    const pending = bridge.canvas(id, turnId, { type: 'remove', objectId: 'test' })
+    const turn = new AbortController()
+    const pending = bridge.canvas(id, turnId, { type: 'remove', objectId: 'test' }, turn.signal)
     const { requestId } = web.send.mock.calls[0]![1] as CanvasRequest
     switch (reason) {
       case 'turn':
-        await invoke(INVOKE.tutorCancel, turnId)
+        turn.abort()
         break
       case 'timeout':
         vi.advanceTimersByTime(150000)
-        break
-      case 'remove':
-        await invoke(INVOKE.notebooksRemove, id)
         break
       case 'switch':
         await invoke(INVOKE.notebooksOpen, randomUUID())
@@ -85,10 +82,11 @@ it.each(['turn', 'timeout', 'remove', 'switch', 'reload', 'gone', 'replace', 'cl
   }
 )
 it('leaves completed requests alone on cancellation', async () => {
-  const pending = bridge.canvas(id, turnId, { type: 'remove', objectId: 'x' })
+  const turn = new AbortController()
+  const pending = bridge.canvas(id, turnId, { type: 'remove', objectId: 'x' }, turn.signal)
   const { requestId } = web.send.mock.calls[0]![1]
   reply(REPLY.canvasReply, { requestId, result: { ok: true, type: 'removed', objectId: 'x' } })
-  await invoke(INVOKE.tutorCancel, turnId)
+  turn.abort()
   expect((await pending).ok).toBe(true)
   expect(web.send).toHaveBeenCalledTimes(1)
 })
@@ -142,8 +140,6 @@ it('exposes only public preferences and applies validated changes without cleari
 })
 
 it('bridges preferences and delivers Settings once when the window opens before React subscribes', async () => {
-  bridge.action('settings')
-  expect(web.send).not.toHaveBeenCalled()
   const api = await preload()
   await api.settings.get()
   await api.settings.set({ cursor: 'arrow' })
@@ -151,8 +147,6 @@ it('bridges preferences and delivers Settings once when the window opens before 
     [INVOKE.settingsGet],
     [INVOKE.settingsSet, { cursor: 'arrow' }]
   ])
-  web.emit('did-finish-load')
-  expect(web.send).toHaveBeenCalledWith(EVENT.menuAction, 'settings')
   const menu = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === EVENT.menuAction)![1]
   menu({}, 'settings')
   const listener = vi.fn()
@@ -160,7 +154,7 @@ it('bridges preferences and delivers Settings once when the window opens before 
   api.app.onMenu(listener)()
   expect(listener.mock.calls).toEqual([['settings']])
   bridge.action('settings')
-  expect(web.send).toHaveBeenCalledTimes(2)
+  expect(web.send.mock.calls).toEqual([[EVENT.menuAction, 'settings']])
 })
 
 it('accepts a 200,000 character message and rejects anything longer before saving', async () => {

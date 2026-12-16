@@ -1,24 +1,8 @@
 /* Excalidraw is only ink here. Its own interface is hidden but stays mounted, because
    canvas/history.ts presses its undo and redo buttons. */
 
-.board .excalidraw {
-  --ui-font: var(--font);
-  background: none;
-}
-
-.board .excalidraw .layer-ui__wrapper,
-.board .excalidraw .App-menu,
-.board .excalidraw .App-bottom-bar,
-.board .excalidraw .App-toolbar-content,
-.board .excalidraw .welcome-screen-center,
-.board .excalidraw .Toast,
-.board .excalidraw .context-menu {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.board .excalidraw .layer-ui__wrapper *,
-.board .excalidraw .App-bottom-bar * {
+.board .excalidraw :is(.layer-ui__wrapper, .FixedSideContainer, .App-bottom-bar, .Toast),
+.board .excalidraw :is(.layer-ui__wrapper, .FixedSideContainer, .App-bottom-bar) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }

@@ -1,7 +1,7 @@
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from '@excalidraw/excalidraw/types'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type DragEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import '@excalidraw/excalidraw/index.css'
 import type { Notebook } from '../../shared/types'
 import { amount } from '../styles/tokens'
@@ -54,8 +54,14 @@ const UI: ExcalidrawProps['UIOptions'] = {
   tools: { image: false }
 }
 
+/** Excalidraw would open a dropped drawing in place of the student's own. */
+const refuse = (event: DragEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 /** Mounted once per notebook. */
-export const Whiteboard = memo(function Whiteboard(props: Props) {
+export function Whiteboard(props: Props) {
   const { notebook, tool, color, width, cursor, loop } = props
   const latest = useRef(props)
   useLayoutEffect(() => {
@@ -175,10 +181,7 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
       }
     }
 
-    const stopScroll = api.onScrollChange((x, y) => {
-      follow(x, y)
-      latest.current.onChange()
-    })
+    const stopScroll = api.onScrollChange(follow)
     const { scrollX, scrollY } = api.getAppState()
     follow(scrollX, scrollY)
     const stopUndo = watchUndo(element, (canUndo) => latest.current.onCanUndo(canUndo))
@@ -197,16 +200,8 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
   useEffect(() => {
     if (!api) return
     api.setActiveTool({ type: tool === 'eraser' ? 'eraser' : 'freedraw' })
-    api.updateScene({
-      appState: { currentItemStrokeColor: boardColor(color), currentItemStrokeWidth: strokeWidth(width), currentItemRoughness: 0 }
-    })
+    api.updateScene({ appState: { currentItemStrokeColor: boardColor(color), currentItemStrokeWidth: strokeWidth(width) } })
   }, [api, tool, color, width])
-
-  useLayoutEffect(() => {
-    if (!api) return
-    const { scrollX, scrollY } = api.getAppState()
-    follow(scrollX, scrollY)
-  }, [api, loop, follow])
 
   useCursors(host, cursor, color, width)
 
@@ -216,22 +211,18 @@ export const Whiteboard = memo(function Whiteboard(props: Props) {
     <div className="board" data-tool={tool}>
       <DarkInk />
       <div ref={dots} className="board-dots" />
-      <div ref={host} className="board-canvas">
+      <div ref={host} className="board-canvas" onDropCapture={refuse}>
         <Excalidraw
           excalidrawAPI={setApi}
           initialData={initialData}
           onChange={changed}
           UIOptions={UI}
-          theme="light"
-          handleKeyboardGlobally={false}
-          autoFocus={false}
           detectScroll={false}
-          gridModeEnabled={false}
         />
       </div>
-      <svg className="board-loop" data-holds={!!loop?.ids} aria-hidden="true">
+      <svg className="board-loop" aria-hidden="true">
         <path ref={loopShape} d={loop ? loopPath(loop.path) : ''} />
       </svg>
     </div>
   )
-})
+}

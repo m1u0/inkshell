@@ -32,7 +32,7 @@ interface Moving {
 }
 
 /** What the loop holds. Anything drawn as a group comes along whole. */
-export function caughtBy(path: readonly Point[], elements: readonly ExcalidrawElement[]): string[] {
+function caughtBy(path: readonly Point[], elements: readonly ExcalidrawElement[]): string[] {
   const inside = elements.filter((element) => {
     const marks = [...marksOf([element])]
     return marks.filter((mark) => insidePolygon(mark, path)).length >= marks.length * ENOUGH
@@ -47,7 +47,7 @@ function withGroups(chosen: readonly ExcalidrawElement[], elements: readonly Exc
 }
 
 /** A loop with round corners around a box, for things picked with a tap. */
-export function around(box: Rect): Point[] {
+function around(box: Rect): Point[] {
   const { x, y, width, height } = grow(box, 12)
   const r = Math.min(16, width / 2, height / 2)
   const corners: [number, number, number][] = [

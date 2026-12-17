@@ -9,6 +9,18 @@ const send = (body) => console.log(JSON.stringify({ jsonrpc: '2.0', ...body }))
 const servers = new Map()
 let sessions = 0
 
+// agy remembers registrations across session/close. The model uses the
+// prompt's name, so a renamed server never receives its calls.
+const registrations = new Map()
+function register(server, prompt) {
+  const configs = registrations.get(server.name) ?? new Map()
+  registrations.set(server.name, configs)
+  const key = JSON.stringify(server)
+  if (!configs.has(key)) configs.set(key, configs.size ? `${server.name}_${configs.size}` : server.name)
+  const name = configs.get(key)
+  return prompt.includes(`ServerName="${name}"`) ? server : undefined
+}
+
 async function callTool(server, name, args) {
   const response = await fetch(server.url, {
     method: 'POST',
@@ -24,7 +36,7 @@ async function answer(sessionId, prompt) {
   const context = prompt.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
   const images = prompt.filter((block) => block.type === 'image').length
   const wrote = /^New \[(.+?)\]/m.exec(context)
-  if (wrote) {
+  if (wrote && server) {
     const [x, y, width, height] = wrote[1].split(',').map(Number)
     await callTool(server, 'canvas_highlight', { target: { x, y, width, height } })
     await callTool(server, 'canvas_insert_svg', {
@@ -45,7 +57,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   }
   if (method === 'session/new' || method === 'session/resume') {
     const sessionId = params.sessionId ?? `fake-${++sessions}`
-    servers.set(sessionId, params.mcpServers[0])
+    servers.set(sessionId, register(params.mcpServers[0], params._meta.antigravity.systemPrompt.append))
     return send({ id, result: { sessionId, configOptions: [] } })
   }
   if (method === 'session/prompt') {

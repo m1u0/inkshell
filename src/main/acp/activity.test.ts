@@ -8,18 +8,19 @@ function watch() {
   return { tracker, events }
 }
 
+const server = 'inkshell-canvas-2'
 const call = {
   sessionUpdate: 'tool_call',
   toolCallId: 'first',
   name: 'call_mcp_tool',
-  args: { ServerName: 'inkshell-canvas', ToolName: 'canvas_insert_svg' },
+  args: { ServerName: server, ToolName: 'canvas_insert_svg' },
   status: 'in_progress'
 }
 
 it('emits changes only, never private text, and stops on the first visible chunk', () => {
   const { tracker, events } = watch()
   expect(tracker.current).toEqual({ kind: 'starting', about: null })
-  tracker.sent(true)
+  tracker.sent(true, server)
   const thought = { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'private answer' } }
   tracker.update(thought)
   tracker.update(thought)
@@ -47,7 +48,7 @@ it('emits changes only, never private text, and stops on the first visible chunk
 
 it('accepts a pending tool name before the arguments, then a label on MCP arrival', () => {
   const { tracker, events } = watch()
-  tracker.sent(false)
+  tracker.sent(false, server)
   tracker.update({ ...call, args: {}, status: 'pending', title: 'MCP Tool canvas_insert_elements' })
   tracker.mcp('canvas_insert_elements', { label: 'Gain stages' })
   tracker.update({ ...call, status: 'failed' })
@@ -68,7 +69,7 @@ it.each([
   ['canvas_remove', 'erasing']
 ])('tracks %s when only MCP reports it', (name, kind) => {
   const { tracker, events } = watch()
-  tracker.sent(false)
+  tracker.sent(false, server)
   const done = tracker.mcp(name, {})
   expect(tracker.current).toEqual({ kind, about: null })
   done?.()
@@ -87,14 +88,15 @@ it('waits for both identical MCP calls to finish without repeating the same acti
 
 it('ignores unknown tools and handles overlapping calls and a process restart', () => {
   const { tracker, events } = watch()
-  tracker.sent(false)
-  tracker.call({ ...call, args: { ServerName: 'other', ToolName: 'canvas_insert_svg' } })
+  tracker.sent(false, server)
+  tracker.call({ ...call, args: { ServerName: 'inkshell-canvas-1', ToolName: 'canvas_insert_svg' } })
   tracker.call({ ...call, args: { ToolName: 'canvas_unknown' } })
+  expect(tracker.current.kind).toBe('thinking')
   tracker.call(call)
   tracker.call({ ...call, toolCallId: 'second', args: { ToolName: 'canvas_inspect' } })
   tracker.call({ ...call, status: 'completed' })
   expect(tracker.current.kind).toBe('inspecting')
   tracker.starting()
-  tracker.sent(true)
+  tracker.sent(true, server)
   expect(events.map((e) => e.kind)).toEqual(['thinking', 'drawing', 'inspecting', 'starting', 'reading'])
 })

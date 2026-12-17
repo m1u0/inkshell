@@ -20,7 +20,8 @@ const update = (sessionUpdate,text) => send({method:'session/update',params:{ses
 const configOptions = [{id:'thought_level',currentValue:'high',options:[{name:'High',value:'high'},{name:'Low',value:'low'}]}]
 lines.on('line', async line=>{
   const {method,id,params,result} = JSON.parse(line)
-  fs.appendFileSync('calls',JSON.stringify({method,sessionId:params?.sessionId,text:params?.prompt?.[0]?.text})+'\\n')
+  fs.appendFileSync('calls',JSON.stringify({method,sessionId:params?.sessionId,text:params?.prompt?.[0]?.text,
+    server:params?.mcpServers?.[0]?.name,prompt:params?._meta?.antigravity?.systemPrompt?.append})+'\\n')
   if(fs.existsSync('../pause') && fs.readFileSync('../pause','utf8')===method) {
     while(!fs.existsSync('../release')) await new Promise(resolve=>setTimeout(resolve,10))
   }
@@ -130,6 +131,24 @@ it('warms a session and keeps only dialogue across a permitted MCP call', async 
   await client.run({ ...turn('next'), mode: 'partner', sessionId: 'saved' })
   expect(await calls()).toContain('session/close')
   expect(await calls()).toContain('session/resume')
+})
+it('gives each new route its own name in agy, including after a mode change', async () => {
+  await client.check()
+  const second = turn('next')
+  second.request.notebookId = 'other'
+  second.sessionId = 'second'
+  await client.run(second)
+  await client.run({ ...second, mode: 'partner' })
+  const log = (await calls())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  const opens = log.filter((c) => c.server)
+  expect(new Set(opens.map((c) => c.server)).size).toBe(3)
+  for (const { server, prompt } of opens) expect(prompt).toContain(`ServerName="${server}"`)
+  const turns = log.filter((c) => c.method === 'session/prompt')
+  expect(turns[0].text).toContain(`ServerName="${opens[1].server}"`)
+  expect(turns[1].text).toContain(`ServerName="${opens[2].server}"`)
 })
 it('restarts and resumes after a crash', async () => {
   const request = turn('crash')

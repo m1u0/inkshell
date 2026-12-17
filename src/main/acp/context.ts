@@ -23,6 +23,7 @@
  * Circled [220,112,60,30]
  * Image 1 work (older ink faded) [140,80,440,180] 880x360 px. x=140+u*440/880 y=80+v*180/360
  * Image 2 close-up [180,72,140,110] 280x220 px. x=180+u*140/280 y=72+v*110/220
+ * Current canvas: use ServerName="inkshell-canvas-2" exactly, even if earlier calls failed.
  *
  * [Student]
  * Why does this change sign?
@@ -145,6 +146,7 @@ export function recordCapture(seen: Map<string, BoardMark>, board: BoardState, a
 }
 
 export async function promptBlocks(
+  server: string,
   request: TurnRequest,
   history: Message[],
   memory: Memory,
@@ -191,6 +193,7 @@ export async function promptBlocks(
   const text =
     (transcript ? 'Prior conversation (for context only)\n' + transcript + '\n\n' : '') +
     header +
+    `\nCurrent canvas: use ServerName="${server}" exactly, even if earlier calls failed.` +
     '\n\n[Student]\n' +
     request.text
   const blocks = [

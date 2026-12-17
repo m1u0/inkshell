@@ -379,8 +379,9 @@ export class AcpClient {
     const sessionId = params?.sessionId
     const session = [...this.sessions.values()].find((s) => s.id === sessionId)
     if (method === 'session/request_permission') {
+      const server = session?.turn && !session.turn.signal.aborted ? session.route.config.name : undefined
       session?.turn?.activity.call(params?.toolCall)
-      this.write({ id, result: decidePermission(params, !!session?.turn && !session.turn.signal.aborted) })
+      this.write({ id, result: decidePermission(params, server) })
     } else if (id != null) {
       this.write({ id, error: { code: -32601, message: 'Unsupported client method' } })
     } else if (method === 'session/update' && params?.update && session?.turn) {
@@ -418,7 +419,7 @@ export class AcpClient {
         ...(id && { sessionId: id }),
         cwd: this.cwd,
         mcpServers: [session.route.config],
-        _meta: { antigravity: { systemPrompt: { append: systemPrompt(mode) } } }
+        _meta: { antigravity: { systemPrompt: { append: systemPrompt(mode, session.route.config.name) } } }
       })
       session.id = z
         .string()
@@ -580,6 +581,7 @@ export class AcpClient {
   }
 
   private async prompt(session: Session, turn: Turn, fresh: boolean) {
+    const server = session.route.config.name
     const previous: Memory =
       turn.memory?.sessionId === session.id ? turn.memory : { sessionId: session.id, marks: [], age: -1 }
     // A new session ID must be durable before prompting. Its fsync can run
@@ -587,7 +589,7 @@ export class AcpClient {
     const [{ blocks, seen, age }] = await duringTurn(
       turn.signal,
       Promise.all([
-        promptBlocks(turn.request, fresh ? turn.history : [], previous, turn.dispatch),
+        promptBlocks(server, turn.request, fresh ? turn.history : [], previous, turn.dispatch),
         fresh ? turn.persist(session.id) : undefined
       ])
     )
@@ -632,7 +634,7 @@ export class AcpClient {
         },
         turn.signal
       )
-      turn.activity.sent(blocks.length > 1)
+      turn.activity.sent(blocks.length > 1, server)
       session.settling = response.then(
         () => {},
         () => {}

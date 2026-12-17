@@ -3,6 +3,7 @@ import type { BoardMark, TurnRequest } from '../../shared/types'
 import { chooseCrops, contains, diffBoard, writingGroups } from './vision'
 import { promptBlocks, type Memory } from './context'
 
+const server = 'inkshell-canvas-2'
 const viewport = { x: -100, y: -20, width: 1200, height: 800 }
 const mark = (id: string, x: number, y: number, changedAt = 1): BoardMark => ({
   id,
@@ -61,7 +62,7 @@ it('expands a tiny edit to the whole line, fades old work and periodically refre
 })
 it('sends no image for unchanged work, except a pointed close-up', async () => {
   const dispatch = vi.fn()
-  const { blocks } = await promptBlocks(request, [], memory, dispatch)
+  const { blocks } = await promptBlocks(server, request, [], memory, dispatch)
   expect(dispatch).not.toHaveBeenCalled()
   expect(blocks).toHaveLength(1)
   const pointing = {
@@ -78,7 +79,7 @@ it('sends no image for unchanged work, except a pointed close-up', async () => {
     board: request.board,
     image: { area: pointing.bounds, width: 36, height: 28, data: new Uint8Array([42]) }
   })
-  const pointed = await promptBlocks({ ...request, pointing }, [], memory, dispatch)
+  const pointed = await promptBlocks(server, { ...request, pointing }, [], memory, dispatch)
   expect(pointed.blocks[0]).toMatchObject({
     text: expect.stringContaining('Image 1 close-up [152,99,18,14] 36x28 px. x=152+u*18/36 y=99+v*14/28')
   })
@@ -91,7 +92,7 @@ it('uses captured versions and never credits ink outside the crop or a failed ca
     viewport,
     marks: [...old, { ...mark('minus', 190, 103), version: 2 }, mark('late', 1050, 300)]
   }
-  const result = await promptBlocks({ ...request, board }, [], memory, async (command) => {
+  const result = await promptBlocks(server, { ...request, board }, [], memory, async (command) => {
     if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
     return {
       ok: true,
@@ -102,7 +103,7 @@ it('uses captured versions and never credits ink outside the crop or a failed ca
   })
   expect(result.seen.get('minus')?.version).toBe(2)
   expect(result.seen.has('late')).toBe(false)
-  const failed = await promptBlocks({ ...request, board }, [], memory, async () => ({
+  const failed = await promptBlocks(server, { ...request, board }, [], memory, async () => ({
     ok: false,
     code: 'notebook-closed',
     message: 'closed'
@@ -120,6 +121,7 @@ it('keeps the circled image last and supplies the exact mapping for each image',
     ] as [number, number][]
   }
   const { blocks } = await promptBlocks(
+    server,
     { ...request, pointing },
     [],
     { ...memory, marks: [] },
@@ -144,7 +146,7 @@ it('keeps the circled image last and supplies the exact mapping for each image',
 })
 it('records an erasure during capture and leaves the original memory intact until success', async () => {
   const board = { viewport, marks: [...old, mark('minus', 190, 103)] }
-  const result = await promptBlocks({ ...request, board }, [], memory, async (command) => {
+  const result = await promptBlocks(server, { ...request, board }, [], memory, async (command) => {
     if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
     return {
       ok: true,
@@ -165,6 +167,7 @@ it('describes a dragged group once and captures only a meaningful new juxtaposit
   })
   const dispatch = vi.fn()
   const moved = await promptBlocks(
+    server,
     { ...request, board: drag(410, 120) },
     [],
     { ...memory, marks: original },
@@ -189,6 +192,7 @@ it('reports the new bounds of a tutor drawing after a drag', async () => {
   }
   const moved = { ...circuit, bounds: { ...circuit.bounds, x: 450 }, version: 2 }
   const { blocks } = await promptBlocks(
+    server,
     { ...request, board: { viewport, marks: [moved] } },
     [],
     { ...memory, marks: [circuit] },

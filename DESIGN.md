@@ -255,7 +255,7 @@ Verified protocol capabilities used in v1:
 - **Model & Effort selection:** Defaults to `gemini-4-neon-high` (verified default). Exposes `configOptions` (`model` + `thought_level`: `low | medium | high | xhigh`) in the subtle top-bar pill so the user can drop to `Medium` for faster drills or raise to `XHigh` for hard proofs.
 - **Session resumption:** Reopening a saved notebook calls `session/resume` / `session/load` with the persisted `acpSessionId`, keeping full conversational memory intact.
 - **Permission gate (`session/request_permission`):**
-  - **Auto-approve:** Only tools belonging to Inkshell's `inkshell-canvas` MCP server (`canvas_*`).
+  - **Auto-approve:** Only the six canvas tools on the active session’s exact MCP server. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
   - **Auto-deny:** Arbitrary shell commands, filesystem writes, or external host modifications. Inkshell is a study studio, not a coding agent runner.
 
 ### 6.2 Canvas MCP Server (6 Focused Tools)

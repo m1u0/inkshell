@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { atomicWrite } from '../storage/settings'
 
 const canvasArgs = z.object({
-  ServerName: z.literal('inkshell-canvas'),
+  ServerName: z.string(),
   ToolName: z.enum([
     'canvas_highlight',
     'canvas_inspect',
@@ -20,17 +20,18 @@ const permission = z.object({
   options: z.array(z.object({ kind: z.string(), optionId: z.string() }))
 })
 
-export function decidePermission(params: unknown, active: boolean) {
+export function decidePermission(params: unknown, server: string | undefined) {
   const parsed = permission.safeParse(params)
   if (parsed.success) {
     const { toolCall, options } = parsed.data
     const args = canvasArgs.safeParse(toolCall.args)
     const raw = canvasArgs.safeParse(toolCall.rawInput ?? toolCall.args)
     const safe =
-      active &&
       toolCall.name === 'call_mcp_tool' &&
       args.success &&
       raw.success &&
+      args.data.ServerName === server &&
+      raw.data.ServerName === server &&
       args.data.ToolName === raw.data.ToolName
     const option = options.find((o) => o.kind === (safe ? 'allow_once' : 'reject_once'))
     if (option) return { outcome: { outcome: 'selected', optionId: option.optionId } }
@@ -75,7 +76,7 @@ tools: []
       JSON.stringify({
         permissions: {
           deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)'],
-          ask: ['mcp(inkshell-canvas/*)']
+          ask: ['mcp(*/*)']
         }
       })
     ),

@@ -42,6 +42,7 @@ export class TurnActivity {
   current: Activity = { kind: 'starting', about: null }
   private calls = new Map<string, { activity: Activity; received: boolean }>()
   private speaking = false
+  private server?: string
 
   constructor(private emit: (activity: Activity) => void) {}
 
@@ -56,7 +57,8 @@ export class TurnActivity {
     this.show({ kind: 'starting', about: null })
   }
 
-  sent(hasImage: boolean) {
+  sent(hasImage: boolean, server: string) {
+    this.server = server
     this.show(hasImage ? { kind: 'reading', about: null } : thinking)
   }
 
@@ -88,7 +90,7 @@ export class TurnActivity {
     const args = fields(call.args)
     const raw = fields(call.rawInput)
     const server = args.ServerName ?? raw.ServerName
-    if (server && server !== 'inkshell-canvas') return
+    if (server && server !== this.server) return
     const title = typeof call.title === 'string' ? call.title.replace(/^MCP Tool /, '') : ''
     const kind =
       toolKind(args.ToolName) ??

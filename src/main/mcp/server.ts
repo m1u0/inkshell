@@ -8,6 +8,9 @@ import { registerTools, type Dispatch } from './tools'
 type ObserveCall = (name: unknown, args: unknown) => (() => void) | undefined
 
 export async function startServer(renderMath: FormulaWorker['render']) {
+  // agy keeps MCP names even after session/close and renames a server
+  // if its bearer changes. Give each new route an unused name up front.
+  let nextRoute = 1
   const routes = new Map<string, { dispatch: () => Dispatch | undefined; observe?: ObserveCall }>()
   const http = createServer(async (request, response) => {
     const route = routes.get(request.headers.authorization ?? '')
@@ -70,7 +73,7 @@ export async function startServer(renderMath: FormulaWorker['render']) {
       return {
         config: {
           type: 'http',
-          name: 'inkshell-canvas',
+          name: 'inkshell-canvas-' + nextRoute++,
           url: 'http://' + host + '/mcp',
           headers: [{ name: 'Authorization', value: token }]
         },

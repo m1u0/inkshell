@@ -20,6 +20,24 @@ test('a whole turn: write, ask, get an answer and marks on the board, and find i
   await expect(desk.page.locator('.title-button')).toHaveText('Is this right')
 })
 
+test('the tutor can draw in a second notebook in the same process', async ({ desk }) => {
+  await desk.launch()
+  const [first] = await desk.folders()
+  await desk.say('First question')
+  await expect(desk.page.locator('.message')).toContainText('What is')
+  await desk.menu('new-notebook')
+  await expect(desk.page.locator('.message')).not.toContainText('What is')
+  await desk.draw([600, 300], [720, 305])
+  await desk.say('Draw axes')
+  await expect(desk.page.locator('.message')).toContainText('I was given 1 image.')
+  await desk.app.close()
+  const second = (await desk.folders()).find((folder) => folder !== first)!
+  const scene = JSON.parse(await readFile(join(second, 'scene.excalidraw'), 'utf8'))
+  expect(scene.elements).toContainEqual(expect.objectContaining({
+    customData: expect.objectContaining({ inkshell: expect.objectContaining({ kind: 'svg' }) })
+  }))
+})
+
 test('a circle drawn while answering points at something and is never kept', async ({ desk }) => {
   await desk.launch()
   await desk.draw([600, 300], [720, 300])

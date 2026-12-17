@@ -198,7 +198,7 @@ it('does not block a later quit after the user chose Close Without Saving', asyn
 it.each([
   [{}, 'system', 'dot'],
   [{ theme: 'sepia', cursor: 'crosshair' }, 'system', 'crosshair'],
-  [{ theme: 'dark', cursor: 'brush' }, 'dark', 'dot']
+  [{ theme: 'dark', cursor: 'brush', card: {} }, 'dark', 'dot']
 ])('loads appearance preferences independently from %j', async (appearance, theme, cursor) => {
   const legacy = {
     last: id,
@@ -209,9 +209,10 @@ it.each([
   }
   await writeFile(join(root, 'settings.json'), JSON.stringify({ ...legacy, ...appearance }))
   await store.settings.load()
-  expect(store.settings.value).toEqual({ ...legacy, theme, cursor })
-  await store.settings.update({ theme: 'light', cursor: 'crosshair' })
+  expect(store.settings.value).toEqual({ ...legacy, theme, cursor, card: null })
+  const card = { side: 'left', x: 20, y: null } as const
+  await store.settings.update({ theme: 'light', cursor: 'crosshair', card })
   const reopened = new Sessions(root, trash)
   await reopened.init()
-  expect(reopened.settings.value).toEqual({ ...legacy, theme: 'light', cursor: 'crosshair' })
+  expect(reopened.settings.value).toEqual({ ...legacy, theme: 'light', cursor: 'crosshair', card })
 })

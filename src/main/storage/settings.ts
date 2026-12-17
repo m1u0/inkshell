@@ -33,6 +33,7 @@ export async function readJson(file: string): Promise<unknown> {
 const schema = z.object({
   theme: settingsSchema.shape.theme.catch('system'),
   cursor: settingsSchema.shape.cursor.catch('dot'),
+  card: settingsSchema.shape.card.catch(null),
   last: z.uuid().nullable().catch(null),
   mode: z.enum(['socratic', 'partner']).catch('socratic'),
   model: z.string().catch('gemini-4-neon'),

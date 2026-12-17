@@ -24,18 +24,17 @@ interface Props {
   children: ReactNode
 }
 
-/** The notebook's title, the tools and the settings, flat on the paper. */
+/** The notebook's title, the tools and the settings. Everything between them moves the window. */
 export function TopRow({ title, tool, color, canUndo, isInking, menu, onTitle, onPen, onSelect, onEraser, onUndo, onSettings, children }: Props) {
   return (
-    <header>
-      <div className="drag-corner" />
-      <div className="drag-strip" />
-      <div className="title chrome" data-inking={isInking}>
+    <header data-inking={isInking}>
+      <div className="title-bar" />
+      <div className="title chrome">
         <button className="button title-button" onClick={onTitle} aria-expanded={menu === 'notebooks'} title="Notebooks  ⌘O">
           <span>{title}</span>
         </button>
       </div>
-      <div className="tools chrome" data-inking={isInking} role="toolbar" aria-label="Pen tools">
+      <div className="tools chrome" role="toolbar" aria-label="Pen tools">
         <button
           className="button tool"
           data-color={tool === 'pen' ? color : undefined}
@@ -57,7 +56,7 @@ export function TopRow({ title, tool, color, canUndo, isInking, menu, onTitle, o
           <UndoIcon />
         </button>
       </div>
-      <div className="settings chrome" data-inking={isInking}>
+      <div className="settings chrome">
         <button className="button tool" onClick={onSettings} aria-label="Settings" aria-expanded={menu === 'settings'} title="Settings  ⌘,">
           <SettingsIcon />
         </button>

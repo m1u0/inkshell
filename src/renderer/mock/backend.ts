@@ -27,7 +27,7 @@ export function installMock(): void {
   const events = emitter<TutorEvent>()
   let draw: ((request: CanvasRequest) => Promise<CanvasResult>) | null = null
   let turns = 0
-  let settings: Settings = { theme: 'system', cursor: 'dot' }
+  let settings: Settings = { theme: 'system', cursor: 'dot', card: null }
   let cancelled = ''
 
   let status = { state: query.get('status') ?? 'ready', detail: 'agy 1.2.0 is older than 1.5' } as TutorStatus

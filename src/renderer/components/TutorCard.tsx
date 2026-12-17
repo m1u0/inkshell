@@ -1,195 +1,284 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import type { Rect } from '../../shared/types'
-import { distanceTo, grow, overlaps } from '../canvas/geometry'
+import type { CardPlace, Rect } from '../../shared/types'
+import { distanceTo, holds, overlaps } from '../canvas/geometry'
 import type { Reply } from '../input/reply'
 import { amount, token } from '../styles/tokens'
+import { moved, placeOf } from './card-place'
+import { CollapseIcon, ExpandIcon } from './icons'
+import { SendButton } from './SendButton'
 import type { Menu } from './TopRow'
-import { awayFrom, type Frame, nearestSlot, type Slot, slotRect, stepAside } from './card-position'
+import { useThread } from './use-thread'
 
 export interface CardHandle {
-  /** Where the card is in the window right now. */
-  rect(): Rect | null
-  /** The tutor marked this part of the window. If the card is on it, the card steps aside. */
-  uncover(area: Rect): void
+  /** Where the card rests over the board, in the window. */
+  rect(): Rect
+  /** The tutor marked this part of the window. If the card is on it, it can be seen through for a moment. */
+  reveal(area: Rect): void
+  toggle(): void
+  /** Goes back to its place over the board. False if it is already there. */
+  collapse(): boolean
+  /** Goes back to the last message. */
+  rest(): void
 }
 
 interface Props {
   handle: RefObject<CardHandle | null>
   box: RefObject<HTMLTextAreaElement | null>
-  /** Changes whenever a different message is shown, so a long one starts at its top. */
-  messageKey: string
-  isPast: boolean
   reply: Reply
-  /** The card has a button, so it must hold still to be pressed. */
-  hasAction: boolean
+  place: CardPlace | null
+  onPlace(place: CardPlace): void
+  /** It shows the whole conversation. */
+  isExpanded: boolean
+  onExpand(isExpanded: boolean): void
   isInking: boolean
-  /** A menu is open: the card neither moves nor covers it. */
+  /** The tutor is at work. */
+  isBusy: boolean
+  onStop(): void
+  /** A menu opens over the card, which makes room for it. */
   menu: Menu
-  /** Looks at the board once, and answers how much is drawn under any part of the window. */
-  crowd(): (area: Rect) => number
-  onBack(by: number): void
-  isOldest: boolean
-  onForget(): void
+  /** The conversation. */
   children: ReactNode
 }
 
-const frame = (): Frame => ({
-  width: innerWidth,
-  height: innerHeight,
-  cardWidth: amount('--card-width'),
-  edge: amount('--edge'),
-  rowBottom: amount('--row-bottom')
-})
+const rectOf = (element: Element): Rect => {
+  const { x, y, width, height } = element.getBoundingClientRect()
+  return { x, y, width, height }
+}
+
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * One message and the reply under it. It steps aside when the pen comes near,
- * and never moves on its own. Followed straight away, it holds still and can be dragged.
+ * The last message, on a card that stays where the student puts it. Expanded, it is a page with the whole conversation
+ * and the board behind it.
  */
-export function TutorCard(props: Props) {
-  const { handle, box, messageKey, isPast, reply, hasAction, isInking, menu, children } = props
+export function TutorCard({ handle, box, reply, place: saved, onPlace, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
+  const lane = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
-  const message = useRef<HTMLDivElement>(null)
-  const [slot, setSlot] = useState<Slot>('lt')
-  const [gone, setGone] = useState(false)
-  const [held, setHeld] = useState(false)
-  const [minHeight, setMinHeight] = useState(0)
-  const [more, setMore] = useState({ above: false, below: false })
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
-  const movedAt = useRef(0)
+  const page = useRef<HTMLDivElement>(null)
+  const toggler = useRef<HTMLButtonElement>(null)
+  const { scroller, scrollBy, glide, rest } = useThread()
+  const [place, setPlace] = useState<CardPlace>(() => saved ?? { side: 'left', x: 0, y: 0 })
+  /** The same, before it is on the screen: the pointer can be let go in between. */
+  const latest = useRef(place)
+  const put = (next: CardPlace) => setPlace((latest.current = next))
+  const [isCovered, setCovered] = useState(false)
+  const replying = !!reply.draft
 
-  const state = useRef({ ...props, slot, gone, held })
-  useLayoutEffect(() => {
-    state.current = { ...props, slot, gone, held }
-  })
+  const drag = useRef<{ x: number; y: number; lastY: number; /** Null on the page, where a drag scrolls. */ from: Rect | null; moved: boolean } | null>(null)
 
-  const moving = useRef(0)
-  /** Fades out, then in again somewhere better. */
-  const moveTo = useCallback((to: Slot) => {
-    setGone(true)
-    clearTimeout(moving.current)
-    moving.current = window.setTimeout(() => {
-      movedAt.current = Date.now()
-      setSlot(to)
-      setGone(false)
-    }, amount('--t-card-out') + 20)
-  }, [])
-  useEffect(() => () => clearTimeout(moving.current), [])
+  // ---- Expanding
+
+  /** Where the card rests over the board, while it is not there. */
+  const compact = useRef<Rect | null>(null)
+  /** Ends the motion where it was going. */
+  const land = useRef(() => {})
+
+  const layOut = useCallback(
+    (asPage: boolean) => {
+      lane.current!.dataset.page = String(asPage)
+      rest()
+    },
+    [rest]
+  )
+
+  /**
+   * The last message glides from the card to its place on the page, while the card grows around it and the rest of the
+   * conversation appears. If its lines are longer there, the one set fades away before the other comes. Called again before it is
+   * done, it turns around.
+   */
+  const toggle = useCallback(() => {
+    const element = card.current!
+    const view = scroller.current!
+    const thread = view.firstElementChild!
+    const turns = [...thread.children]
+    const last = turns.pop()!
+    const words = last.firstElementChild!
+    const box = view.parentElement!.lastElementChild!
+    const opens = !isExpanded
+    drag.current = null
+    delete element.dataset.dragging
+
+    const look = () => {
+      const [onCard, onTurn, inTurn] = [rectOf(element), rectOf(last), rectOf(words)]
+      const { paddingLeft, paddingTop, backgroundColor, color } = getComputedStyle(words)
+      return {
+        card: onCard,
+        turn: { x: onTurn.x - onCard.x, y: onTurn.y - onCard.y },
+        words: { x: inTurn.x + Number.parseFloat(paddingLeft) - onTurn.x, y: inTurn.y + Number.parseFloat(paddingTop) - onTurn.y },
+        paint: { backgroundColor, color },
+        above: `${Math.min(Number.parseFloat(getComputedStyle(view).getPropertyValue('--above')), amount('--leading-talk') * 1.5)}px`
+      }
+    }
+
+    // From far back in the conversation, it is one page to the end.
+    const away = rectOf(last).y - rectOf(view).y - view.clientHeight
+    if (!opens && away > view.clientHeight) scrollBy(away - view.clientHeight)
+    const from = look()
+    const before = last.querySelector('.small-words')
+    const [shown, long] = [box, words].map((part) => (compact.current ? getComputedStyle(part).opacity : '0'))
+    const short = before ? getComputedStyle(before).opacity : opens ? '1' : '0'
+    for (const running of element.getAnimations({ subtree: true })) if (!(running instanceof CSSAnimation || running instanceof CSSTransition)) running.cancel()
+    before?.remove()
+    if (!compact.current) compact.current = from.card
+
+    const { scrollTop } = view
+    layOut(opens)
+    let to = look()
+    if (!opens) {
+      compact.current = to.card
+      layOut(true)
+      scrollBy(scrollTop - view.scrollTop)
+    }
+    const laid = opens ? to : look()
+    const small = last.getAttribute('data-author') !== 'student' && words.clientWidth > amount('--card-width') - 2 * amount('--card-pad-x') ? (words.cloneNode(true) as HTMLElement) : null
+    if (small) {
+      small.className = 'small-words'
+      small.ariaHidden = 'true'
+      last.append(small)
+    }
+    onExpand(opens)
+
+    const end = () => {
+      for (const animation of motion) animation.cancel()
+      small?.remove()
+      land.current = () => {}
+      if (opens) return
+      layOut(false)
+      compact.current = null
+    }
+    const timing = { duration: calm() ? 0 : amount('--t-expand'), easing: token('--ease'), fill: 'both' } as const
+    const fade = opens ? timing : { ...timing, duration: timing.duration / 2 }
+    const leave = { ...timing, duration: timing.duration / 5, easing: 'linear' }
+    const come = { ...timing, duration: timing.duration / 2, delay: timing.duration / 5, easing: 'ease-out' }
+    const shift = (part: 'turn' | 'words') => (at: typeof from) => `${at[part].x - laid[part].x}px ${at[part].y - laid[part].y}px`
+    const place = ({ card: { x, y, width, height } }: typeof from) => ({ left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, position: 'fixed', margin: 0, maxWidth: 'none', maxHeight: 'none' })
+    const { width, height } = laid.card
+    const nearby = turns.filter((turn) => Math.abs(rectOf(turn).y - laid.card.y) < height * 2)
+    const grows = element.animate([place(from), place(to)], timing)
+    const motion = [
+      grows,
+      page.current!.animate({ width: [`${width}px`, `${width}px`], height: [`${height}px`, `${height}px`], flexShrink: [0, 0] }, timing),
+      view.animate({ '--above': [from.above, to.above] }, timing),
+      thread.animate({ translate: [from, to].map(shift('turn')) }, timing),
+      words.animate([from, to].map((at) => ({ translate: shift('words')(at), ...at.paint })), timing),
+      ...[...nearby, box].map((other) => other.animate({ opacity: [shown!, opens ? '1' : '0'] }, fade)),
+      ...(small ? [words.animate({ opacity: [long!, opens ? '1' : '0'] }, opens ? come : leave), small.animate({ opacity: [short, opens ? '0' : '1'] }, opens ? leave : come)] : [])
+    ]
+    land.current = end
+    grows.onfinish = end
+  }, [isExpanded, onExpand, layOut, scrollBy, scroller])
+
+  // ---- What else is on the screen
+
+  const peek = useRef(0)
+  const seeThrough = (on: boolean) => void (card.current!.dataset.through = String(on))
+  useEffect(() => () => clearTimeout(peek.current), [])
 
   useImperativeHandle(handle, () => ({
-    rect: () => (card.current ? slotRect(state.current.slot, card.current.offsetHeight, frame()) : null),
-    uncover: (area) => {
-      const { slot: now, held: isHeld, crowd } = state.current
-      const height = card.current?.offsetHeight ?? 0
-      const covers = (at: Rect) => overlaps(at, grow(area, amount('--gap')))
-      if (isHeld || !covers(slotRect(now, height, frame()))) return
-      moveTo(stepAside(now, height, frame(), (at) => !covers(at), crowd()))
-    }
+    rect: () => compact.current ?? rectOf(card.current!),
+    reveal: (area) => {
+      if (compact.current || !overlaps(rectOf(card.current!), area)) return
+      seeThrough(true)
+      clearTimeout(peek.current)
+      peek.current = window.setTimeout(() => seeThrough(false), amount('--t-peek'))
+    },
+    toggle,
+    collapse: () => {
+      if (!isExpanded) return false
+      toggle()
+      return true
+    },
+    rest
   }))
 
-  const release = useCallback(() => {
-    setHeld(false)
-    setMinHeight(0)
-  }, [])
-
+  // A stroke that runs under the card stays in sight.
   useEffect(() => {
-    const near = (event: PointerEvent) => {
-      const now = state.current
-      const element = card.current
-      if (!element || drag.current || now.gone) return
-      const { clientX: x, clientY: y } = event
-      const height = element.offsetHeight
-      const away = distanceTo(slotRect(now.slot, height, frame()), x, y)
-      if (now.held) {
-        if (away > amount('--let-go')) {
-          release()
-          now.onForget()
-        }
-        return
-      }
-      if (away > amount('--near') || y < amount('--row-bottom') || now.menu || now.hasAction) return
-      if (!now.isInking && Date.now() - movedAt.current < amount('--t-catch')) {
-        setHeld(true)
-        setMinHeight(height)
-        return
-      }
-      moveTo(stepAside(now.slot, height, frame(), awayFrom(x, y), now.crowd()))
+    if (!isInking) return
+    const follow = (event: PointerEvent) => seeThrough(holds(rectOf(card.current!), [event.clientX, event.clientY]))
+    window.addEventListener('pointermove', follow, true)
+    return () => {
+      window.removeEventListener('pointermove', follow, true)
+      seeThrough(false)
     }
-    window.addEventListener('pointermove', near, true)
-    return () => window.removeEventListener('pointermove', near, true)
-  }, [release, moveTo])
+  }, [isInking])
 
+  /** The last stroke ended near the card. */
+  const wrote = useRef(false)
+  // The button comes when the pointer does. Only its distance counts, so the board around the card can still be written on.
   useEffect(() => {
-    if (isInking) release()
-  }, [isInking, release])
-
-  // ---- Long messages scroll inside the card, with a fade where there is more.
-
-  const measure = useCallback(() => {
-    const element = message.current
-    if (!element) return
-    const above = element.scrollTop > 2
-    const below = element.scrollTop + element.clientHeight < element.scrollHeight - 2
-    setMore((last) => (last.above === above && last.below === below ? last : { above, below }))
-  }, [])
+    const show = (on: boolean) => void (card.current!.dataset.near = String(on))
+    if (isInking) {
+      wrote.current = true
+      return show(false)
+    }
+    const follow = ({ clientX: x, clientY: y }: PointerEvent) => {
+      const away = Math.min(...[card.current!, toggler.current!].map((part) => distanceTo(rectOf(part), x, y)))
+      const isNear = away < amount('--near')
+      // While the student writes beside the card, it would only be in the way.
+      if (!isNear) wrote.current = false
+      show(isNear && (!wrote.current || holds(rectOf(card.current!), [x, y])))
+    }
+    // A pen that is lifted has not gone anywhere.
+    const leave = (event: PointerEvent) => event.pointerType === 'mouse' && show(false)
+    const root = document.documentElement
+    window.addEventListener('pointermove', follow, true)
+    window.addEventListener('pointerdown', follow, true)
+    root.addEventListener('pointerleave', leave)
+    return () => {
+      window.removeEventListener('pointermove', follow, true)
+      window.removeEventListener('pointerdown', follow, true)
+      root.removeEventListener('pointerleave', leave)
+    }
+  }, [isInking])
 
   useLayoutEffect(() => {
-    if (message.current) message.current.scrollTop = 0
-    measure()
-  }, [messageKey, measure])
+    const open = menu && document.querySelector('header .card')
+    setCovered(!!open && !isExpanded && overlaps(rectOf(open), rectOf(card.current!)))
+  }, [menu, isExpanded])
 
-  useEffect(() => {
-    const observer = new ResizeObserver(measure)
-    if (message.current) {
-      observer.observe(message.current)
-      if (message.current.firstElementChild) observer.observe(message.current.firstElementChild)
-    }
-    return () => observer.disconnect()
-  }, [measure])
-
-  /** Moves a page through a long message. False when there is no more that way. */
-  const page = (way: 1 | -1): boolean => {
-    const element = message.current
-    if (!element || !(way > 0 ? more.below : more.above)) return false
-    element.scrollBy({ top: way * (element.clientHeight - amount('--leading-talk')), behavior: 'smooth' })
-    return true
-  }
-
-  // ---- Dragging, and tapping to walk back through the conversation.
+  // ---- Moving. On the page the same drag scrolls, because a pen has no wheel.
 
   const onPointerDown = (event: React.PointerEvent) => {
-    if (event.button > 0 || (event.target as Element).closest('button, a')) return
-    drag.current = { x: event.clientX, y: event.clientY, moved: false }
+    const target = event.target as HTMLElement
+    if (event.button > 0 || target.closest('button, a') || (target === box.current && replying)) return
+    // Taken hold of while it still grows or shrinks, it is at once where it was going.
+    land.current()
+    const from = rectOf(card.current!)
+    const room = rectOf(lane.current!)
+    drag.current = { x: event.clientX, y: event.clientY, lastY: event.clientY, from: isExpanded ? null : { ...from, x: from.x - room.x, y: from.y - room.y }, moved: false }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
+
   const onPointerMove = (event: React.PointerEvent) => {
-    if (!drag.current || !card.current) return
-    const x = event.clientX - drag.current.x
-    const y = event.clientY - drag.current.y
-    if (!drag.current.moved && Math.hypot(x, y) < 5) return
-    drag.current.moved = true
-    card.current.style.transform = `translate(${x}px, ${y}px)`
-  }
-  const onPointerUp = () => {
-    const element = card.current
-    const moved = drag.current?.moved
-    if (!drag.current || !element) return
-    drag.current = null
-    if (!moved) {
-      if (page(1)) return
-      props.onBack(props.isOldest ? -Infinity : 1)
+    const now = drag.current
+    if (!now) return
+    const dx = event.clientX - now.x
+    const dy = event.clientY - now.y
+    if (!now.moved && Math.hypot(dx, dy) < amount('--slack')) return
+    now.moved = true
+    if (!now.from) {
+      scrollBy(now.lastY - event.clientY)
+      now.lastY = event.clientY
       return
     }
-    const from = element.getBoundingClientRect()
-    const to = nearestSlot(from, frame())
-    const rest = slotRect(to, element.offsetHeight, frame())
-    element.style.transform = ''
-    setSlot(to)
-    setHeld(true)
-    element.animate([{ transform: `translate(${from.x - rest.x}px, ${from.y - rest.y}px)` }, { transform: 'none' }], {
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : amount('--t-card-snap'),
-      easing: token('--ease')
-    })
+    card.current!.dataset.dragging = 'true'
+    const room = rectOf(lane.current!)
+    put(placeOf(moved(now.from, dx, dy, room), room))
   }
+
+  const onPointerUp = () => {
+    const now = drag.current
+    drag.current = null
+    if (!now) return
+    delete card.current!.dataset.dragging
+    if (now.from && now.moved) onPlace(latest.current)
+  }
+
+  const onDoubleClick = (event: React.MouseEvent) => {
+    if (!(event.target as Element).closest('button, a, textarea')) toggle()
+  }
+
+  // ---- The keyboard
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return
@@ -202,46 +291,56 @@ export function TutorCard(props: Props) {
       if (!/^(Shift|Meta|Control|Alt|Fn|CapsLock)$/.test(event.key)) reply.hold()
       return
     }
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault()
-      const down = event.key === 'ArrowDown'
-      if (!page(down ? 1 : -1)) props.onBack(down ? -1 : 1)
-    }
+    const line = amount('--leading-talk')
+    const step = { ArrowUp: -3 * line, ArrowDown: 3 * line, PageUp: line - scroller.current!.clientHeight, PageDown: scroller.current!.clientHeight - line }[event.key]
+    if (!step) return
+    event.preventDefault()
+    glide(step)
   }
 
-  const replying = !!reply.draft && !isPast
-  const covered = (menu === 'notebooks' && (slot === 'lt' || slot === 'lm')) || (menu === 'settings' && slot === 'rt')
-
+  const { side, x, y } = place
   return (
-    <section
-      ref={card}
-      className="card tutor-card"
-      aria-label="Conversation with the tutor"
-      data-slot={slot}
-      data-hidden={gone || covered}
-      data-gone={gone}
-      data-solid={(held || hasAction) && !gone && !covered && !isInking}
-      data-replying={replying}
-      style={{ minHeight: minHeight || undefined }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-    >
-      <div ref={message} className="message" aria-live="polite" data-past={isPast} data-above={more.above} data-below={more.below} onScroll={measure}>
-        <div>{children}</div>
+    <>
+      {isExpanded && <div className="beside-page" onPointerDown={toggle} />}
+      <div ref={lane} className="card-lane" data-side={side} style={{ '--x': `${x}px`, '--y': y === null ? '100%' : `${y}px` } as React.CSSProperties}>
+        <section
+          ref={card}
+          className="card tutor-card"
+          aria-label="Conversation with the tutor"
+          data-hidden={isCovered}
+          data-inking={isInking}
+          data-replying={replying}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={onDoubleClick}
+        >
+          <div className="card-clip">
+            <div ref={page} className="card-page">
+              <div ref={scroller} className="message" aria-live="polite">
+                {children}
+              </div>
+              <div className="reply">
+                <textarea
+                  ref={box}
+                  value={reply.draft}
+                  onChange={(event) => reply.change(event.target.value, event.target.dataset.pasted === 'true')}
+                  onKeyDown={onKeyDown}
+                  rows={1}
+                  aria-label="Answer the tutor"
+                  placeholder="Reply"
+                  autoComplete="off"
+                />
+                <SendButton reply={reply} isBusy={isBusy} onStop={onStop} />
+              </div>
+            </div>
+          </div>
+          <button ref={toggler} className="button card-toggle" onClick={toggle} aria-label={isExpanded ? 'Back to the board' : 'Expand conversation'} title={isExpanded ? 'Back to the board  ⌘E' : 'Expand conversation  ⌘E'}>
+            {isExpanded ? <CollapseIcon /> : <ExpandIcon />}
+          </button>
+        </section>
       </div>
-      <label className="reply">
-        <span className="visually-hidden">Answer the tutor</span>
-        <textarea
-          ref={box}
-          value={reply.draft}
-          onChange={(event) => reply.change(event.target.value, event.target.dataset.pasted === 'true')}
-          onKeyDown={onKeyDown}
-          rows={1}
-          autoComplete="off"
-        />
-      </label>
-    </section>
+    </>
   )
 }

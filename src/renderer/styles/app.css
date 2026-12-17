@@ -46,14 +46,6 @@ button:focus-visible {
   background: var(--wash);
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 @keyframes arrive {
   from {
     opacity: 0;
@@ -169,6 +161,16 @@ button:focus-visible {
   isolation: isolate;
 }
 
+.board-canvas,
+.board-loop {
+  transition: opacity var(--t-expand) ease-out;
+}
+
+/* Writing fades behind the expanded card. The dots do not. */
+.desk[data-expanded='true'] :is(.board-canvas, .board-loop) {
+  opacity: var(--behind);
+}
+
 .board-dots {
   background-image: radial-gradient(circle at center, var(--dot) var(--dot-size), transparent var(--dot-edge));
   background-size: var(--dot-gap) var(--dot-gap);
@@ -189,33 +191,38 @@ button:focus-visible {
 
 /* ---- Top row */
 
-.drag-strip {
+/* The whole bar moves the window. macOS takes the presses, so none of them reach the paper. */
+.title-bar {
   position: absolute;
+  z-index: 1;
   inset: 0 0 auto;
-  height: var(--drag-strip);
-  -webkit-app-region: drag;
-}
-
-.drag-corner {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: var(--title-left);
   height: var(--row-bottom);
   -webkit-app-region: drag;
 }
 
 .chrome {
   position: absolute;
-  z-index: 1;
-  top: var(--row-top);
-  border-radius: calc(var(--row-height) / 2);
-  /* Work that scrolls up passes underneath. */
-  background: var(--paper);
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  height: var(--row-bottom);
   -webkit-app-region: no-drag;
 }
 
-.chrome[data-inking='true'] {
+/* Writing that is underneath shows through, softly enough to read what is on top. */
+.chrome::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc((var(--row-bottom) - var(--row-height)) / 2) 0;
+  border-radius: calc(var(--row-height) / 2);
+  background: var(--glass);
+  backdrop-filter: blur(var(--glass-blur));
+  content: '';
+}
+
+/* A stroke passes over the bar without touching it. */
+header[data-inking='true'] * {
   pointer-events: none;
 }
 
@@ -254,7 +261,6 @@ button:focus-visible {
 
 .tools {
   left: 50%;
-  display: flex;
   gap: var(--tool-gap);
   transform: translateX(-50%);
 }
@@ -278,7 +284,7 @@ button:focus-visible {
 
 .pen-menu {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: var(--row-bottom);
   left: 50%;
   display: flex;
@@ -337,7 +343,7 @@ button:focus-visible {
 
 .settings-menu {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: var(--row-bottom);
   right: var(--edge);
   display: grid;
@@ -387,7 +393,7 @@ button:focus-visible {
 
 .notebook-menu {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: var(--row-bottom);
   left: var(--title-left);
   display: flex;
@@ -524,7 +530,7 @@ button:focus-visible {
   justify-content: space-between;
   gap: var(--gap);
   height: var(--pill);
-  padding: 0 var(--menu-gap) 0 var(--paragraph);
+  padding: 0 var(--menu-gap) 0 var(--list-row-pad);
   color: var(--quiet);
   font-size: var(--text-small);
   line-height: var(--leading-small);
@@ -539,82 +545,244 @@ button:focus-visible {
 
 /* ---- The card */
 
-.tutor-card {
+/* Where the card can be: the window below the top row, without the margins. */
+.card-lane {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
+  inset: var(--row-bottom) var(--edge) var(--edge);
   display: flex;
   flex-direction: column;
-  width: var(--card-width);
-  max-height: min(var(--card-max), calc(100vh - var(--row-bottom) - var(--edge)));
-  overflow: hidden;
+  align-items: flex-start;
   pointer-events: none;
-  touch-action: none;
-  transition: opacity var(--t-card-in) ease-out;
 }
 
-.tutor-card[data-solid='true'] {
+.card-lane[data-side='right'] {
+  align-items: flex-end;
+}
+
+/* The space above the card. It gives way when the card needs the room. */
+.card-lane::before {
+  flex: 0 1 var(--y);
+  content: '';
+}
+
+.tutor-card {
+  --beside: max(0px, min(var(--x), 100% - var(--card-width)));
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--card-width);
+  max-width: 100%;
+  max-height: min(var(--card-max), 100%);
+  margin: 0 var(--beside);
+  cursor: grab;
   pointer-events: auto;
+  touch-action: none;
+  transition: opacity var(--t-in) ease-out;
+  user-select: none;
+}
+
+.tutor-card[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+/* Beside the card and only while the pointer is near, so nothing is ever in front of the words. */
+.card-toggle {
+  position: absolute;
+  top: calc(var(--card-pad-y) + (var(--leading-talk) - var(--pill)) / 2);
+  left: calc(100% + var(--toggle-gap));
+  display: grid;
+  place-items: center;
+  width: var(--pill);
+  height: var(--pill);
+  border-radius: 50%;
+  background: var(--glass);
+  backdrop-filter: blur(var(--glass-blur));
+  color: var(--quiet);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--t-hover) ease-out,
+    color var(--t-hover) ease-out;
+}
+
+.card-lane[data-side='right']:not([data-page='true']) .card-toggle {
+  right: calc(100% + var(--toggle-gap));
+  left: auto;
+}
+
+.tutor-card[data-near='true'] .card-toggle,
+.card-toggle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.card-toggle:hover {
+  background: linear-gradient(var(--hover) 0 0), var(--glass);
+}
+
+.card-toggle:active {
+  background: linear-gradient(var(--press) 0 0), var(--glass);
+}
+
+/* Easier to hit than it looks. */
+.card-toggle::after {
+  position: absolute;
+  inset: calc(-1 * var(--toggle-reach));
+  content: '';
+}
+
+.tutor-card[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.tutor-card[data-through='true'] {
+  opacity: var(--see-through);
 }
 
 .tutor-card[data-hidden='true'] {
   opacity: 0;
 }
 
-.tutor-card[data-gone='true'] {
-  transition-duration: var(--t-card-out);
+.tutor-card[data-hidden='true'],
+.tutor-card[data-inking='true'] {
+  pointer-events: none;
 }
 
-.tutor-card[data-slot^='l'] {
-  left: var(--edge);
+.card-clip,
+.card-page {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
-.tutor-card[data-slot^='r'] {
-  right: var(--edge);
+
+/* While the card grows, the page on it already has its full size. The button beside the card is never cut. */
+.card-clip {
+  overflow: hidden;
+  border-radius: inherit;
 }
-.tutor-card[data-slot$='t'] {
-  top: var(--row-bottom);
+
+/* ---- The card as a page to read */
+
+/* Pressing beside the page goes back to the board. */
+.beside-page {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
 }
-.tutor-card[data-slot$='m'] {
-  top: 36.7vh;
+
+.card-lane[data-page='true'] {
+  align-items: center;
 }
-.tutor-card[data-slot$='b'] {
-  bottom: var(--edge);
+
+.card-lane[data-page='true']::before {
+  content: none;
+}
+
+.card-lane[data-page='true'] .tutor-card {
+  width: var(--page-card);
+  /* Leaves room for the button beside it. */
+  max-width: calc(100% - 2 * (var(--toggle-gap) + var(--pill)));
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  cursor: default;
+}
+
+/* ---- The conversation */
+
+/* Set by use-thread.ts on every scroll. Not inherited, or each step would restyle every formula. */
+@property --above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
 
 .message {
-  flex: 0 1 auto;
+  position: relative;
+  flex: 0 1000 auto;
   min-height: 0;
   padding: var(--card-pad-y) var(--card-pad-x);
-  overflow: hidden auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   font-size: var(--text-talk);
   letter-spacing: var(--tracking-talk);
   line-height: var(--leading-talk);
   overflow-wrap: anywhere;
-  scrollbar-width: none;
   text-wrap: pretty;
-  transition: color var(--t-page) ease-out;
+  /* Where there is more, the text fades instead of being cut. */
+  mask-image: linear-gradient(transparent, #000 min(var(--above), var(--leading-talk) * 1.5), #000 calc(100% - min(var(--below), var(--leading-talk) * 2)), transparent);
 }
 
 .tutor-card[data-replying='true'] .message {
+  min-height: calc(var(--leading-talk) + var(--card-pad-y));
   padding-bottom: 0;
 }
 
-.message[data-past='true'] {
+.card-lane[data-page='true'] :is(.card-clip, .card-page) {
+  flex-grow: 1;
+}
+
+.card-lane[data-page='true'] .message {
+  flex-grow: 1;
+  padding: var(--page-pad);
+}
+
+[data-author='student'] .words {
   color: var(--quiet);
 }
 
-/* More above or below: the text fades instead of being cut. */
-.message[data-above='true'],
-.message[data-below='true'] {
-  --fade-top: 0px;
-  --fade-bottom: 0px;
-  mask-image: linear-gradient(transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+/* Only the page shows what was said before. */
+.card-lane:not([data-page='true']) .turn[data-last='false'] {
+  display: none;
 }
-.message[data-above='true'] {
-  --fade-top: calc(var(--leading-talk) * 1.5);
+
+.thread {
+  position: relative;
 }
-.message[data-below='true'] {
-  --fade-bottom: calc(var(--leading-talk) * 2);
+
+.card-lane[data-page='true'] .turn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Older ones cost nothing while they are out of sight, so a long conversation opens as smoothly as a short one.
+   The latest are always measured, because the card finds its way by them. */
+.card-lane[data-page='true'] .turn:nth-last-child(n + 13) {
+  contain-intrinsic-height: auto var(--turn-guess);
+  content-visibility: auto;
+}
+
+.card-lane[data-page='true'] .turn + .turn {
+  margin-top: var(--turn);
+}
+
+/* The last message with the lines it has on the small card, while one turns into the other. */
+.small-words {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--card-words);
+}
+
+.card-lane[data-page='true'] [data-author='student'] .words {
+  box-sizing: content-box;
+  align-self: flex-end;
+  padding: var(--bubble-pad-y) var(--bubble-pad-x);
+  border-radius: var(--bubble-radius);
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.card-lane[data-page='true'] .activity {
+  margin-top: var(--turn);
 }
 
 .message p {
@@ -666,8 +834,13 @@ button:focus-visible {
   scrollbar-width: none;
 }
 
+/* The same lines on the card and in a bubble. */
 .said {
+  max-width: var(--card-words);
   white-space: pre-wrap;
+}
+
+[data-last='true'] .said {
   animation: arrive var(--t-in) ease-out;
 }
 
@@ -713,15 +886,31 @@ button:focus-visible {
   right: 0;
   bottom: 0;
   left: 0;
-  display: block;
-  flex: none;
+  display: flex;
   padding: 0 var(--card-pad-x);
   opacity: 0;
 }
 
 .tutor-card[data-replying='true'] .reply {
   position: relative;
-  padding: var(--reply-gap) var(--card-pad-x) var(--card-pad-y);
+  flex: 0 1 auto;
+  min-height: calc(var(--reply-gap) + var(--leading-talk) + var(--card-pad-y));
+  padding-block: var(--reply-gap) var(--card-pad-y);
+  opacity: 1;
+}
+
+.card-lane[data-page='true'] .reply {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  gap: var(--gap);
+  align-items: flex-end;
+  margin: 0 var(--reply-edge) var(--reply-edge);
+  /* The words line up with the conversation, and the button with the round corner. */
+  padding: var(--send-inset) var(--send-inset) var(--send-inset) calc(var(--page-pad) - var(--reply-edge));
+  border-radius: calc(var(--send) / 2 + var(--send-inset));
+  background: var(--paper);
+  box-shadow: inset 0 0 0 var(--divider) var(--hover);
   opacity: 1;
 }
 
@@ -731,6 +920,7 @@ button:focus-visible {
   height: var(--leading-talk);
   overflow: hidden;
   caret-color: var(--ink);
+  cursor: inherit;
   color: var(--quiet);
   font-size: var(--text-talk);
   letter-spacing: var(--tracking-talk);
@@ -739,11 +929,78 @@ button:focus-visible {
   scrollbar-width: none;
 }
 
+.card-lane[data-page='true'] textarea {
+  cursor: text;
+  margin: calc((var(--send) - var(--leading-talk)) / 2) 0;
+  color: var(--ink);
+}
+
+.reply textarea::placeholder {
+  color: var(--off);
+}
+
 .tutor-card[data-replying='true'] textarea {
+  cursor: text;
   height: auto;
   max-height: calc(var(--leading-talk) * var(--reply-rows));
   overflow-y: auto;
   field-sizing: content;
+}
+
+/* Filled, it waits to be pressed. With a ring, the words go by themselves when it has closed. */
+.send {
+  position: relative;
+  display: none;
+  flex: none;
+  width: var(--send);
+  height: var(--send);
+  border-radius: 50%;
+  background: var(--hover);
+  color: var(--off);
+  transition:
+    background-color var(--t-in) ease-out,
+    color var(--t-in) ease-out,
+    opacity var(--t-hover) ease-out;
+}
+
+.card-lane[data-page='true'] .send {
+  display: grid;
+  place-items: center;
+}
+
+.send[data-ready='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.send[data-ready='true']:hover {
+  opacity: 0.85;
+}
+
+.send[data-leaving='true'] {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.send-ring {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  rotate: -90deg;
+}
+
+.send-ring circle {
+  stroke-dasharray: 1;
+  animation: close-ring var(--t-send) linear both;
+}
+
+@keyframes close-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 
 /* ---- Words from the app itself */

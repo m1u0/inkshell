@@ -46,7 +46,7 @@ Electron apps feel "webby" when they ship generic SaaS toolbars, harsh opaque pa
 
 ### 3.1 Window & Native macOS Chrome
 
-- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }` (tucked into the corner; the title and tools sit on the same center line, flat on the canvas with no background, so the dot grid shows through), subtle `-webkit-app-region: drag` strip along the top edge only (never interfering with canvas drawing below it).
+- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }` (tucked into the corner; the title and tools sit on the same center line, on pills of translucent paper, so writing that scrolls under them shows through softly), the whole top row is `-webkit-app-region: drag` between the title and the tools, so a press there moves the window and never draws. In full screen, where there are no window buttons, the title moves to the left edge.
 - **Native materials & depth:** Translucent frosted HUD surfaces (`backdrop-filter: blur(24px) saturate(180%)`) with crisp `0.5px`/`1px` hairline borders, subtle inner top highlights, and layered macOS shadows—paired with `nativeTheme` so switching macOS Light/Dark mode transitions the entire app seamlessly.
 - **Native macOS Menu Bar:** Standard `Inkshell`, `File`, `Edit`, `View`, `Canvas`, `Tutor`, and `Window` menus with authentic system shortcuts (`Cmd+N` new session, `Cmd+O` sessions, `Cmd+S` save/export `.excalidraw`, `Cmd+\` toggle tutor panel, `Cmd+L` focus composer, `Cmd+0` reset writing zoom, `Cmd+Shift+0` fit all, `Cmd+,` settings).
 - **Typography:** System `SF Pro` (`-apple-system, BlinkMacSystemFont`) for all UI chrome, `SF Mono` for technical labels/shortcuts, and `KaTeX` / `Computer Modern` for mathematics in both the tutor panel and canvas.
@@ -390,7 +390,7 @@ inkshell/
 │   │   │   └── svg-sanitize.ts        # Strict SVG allowlist
 │   │   └── storage/
 │   │       ├── sessions.ts            # Notebooks on disk: atomic, recoverable
-│   │       └── settings.ts            # Mode, model, thinking level, theme, cursor, window position
+│   │       └── settings.ts            # Mode, model, thinking level, theme, cursor, card and window position
 │   ├── preload/
 │   │   └── index.ts                   # `window.inkshell`: the typed bridge, and nothing else
 │   ├── shared/
@@ -402,7 +402,7 @@ inkshell/
 │       ├── App.tsx                    # One open notebook: wires board, card, menus and tutor
 │       ├── conversation.ts            # Messages, the turn in progress, words appearing one by one
 │       ├── notebooks.ts               # The notebook list and which one is open
-│       ├── settings.ts                # Theme and cursor, as the student chose them
+│       ├── settings.ts                # Theme, cursor and the card's place, as the student chose them
 │       ├── canvas/
 │       │   ├── Whiteboard.tsx         # Excalidraw host: tools, pen, loop
 │       │   ├── pen.ts                 # Side button erases; holding still straightens a line
@@ -414,7 +414,6 @@ inkshell/
 │       │   ├── bridge.ts              # Carries out the tutor's canvas commands, one undo step each
 │       │   ├── placement.ts           # Finds clear paper for a drawing
 │       │   ├── highlight.ts           # The amber ring and underline
-│       │   ├── crowding.ts            # What the card would cover, and where writing goes next
 │       │   ├── autosave.ts
 │       │   ├── DarkInk.tsx            # The color filter for dark mode
 │       │   ├── cursors.ts             # The pointers for the pen and the eraser, drawn by macOS
@@ -424,8 +423,11 @@ inkshell/
 │       │   ├── PenMenu.tsx            # Color and thickness
 │       │   ├── SettingsMenu.tsx       # Theme and cursor
 │       │   ├── NotebookMenu.tsx       # Open, create, rename, delete, undo delete
-│       │   ├── TutorCard.tsx          # The one message and the reply; steps aside for the pen
-│       │   ├── card-position.ts       # Where the card can rest, and which place is best
+│       │   ├── TutorCard.tsx          # The last message and the reply; stays where it is dragged, expands into the conversation
+│       │   ├── card-place.ts          # Moving inside the window, and how the place is remembered
+│       │   ├── SendButton.tsx         # Send, stop, and the ring before spoken words send themselves
+│       │   ├── Thread.tsx             # Every message, in order, and what the app has to say. Only the student's get a bubble
+│       │   ├── use-thread.ts          # Rests on the last message, and scrolls
 │       │   ├── MessageText.tsx, settle-math.ts   # Markdown and math; punctuation stays with its formula
 │       │   ├── ActivityLine.tsx, ActivityIcon.tsx # What the tutor is doing right now
 │       │   ├── OnboardingSheet.tsx    # `agy` is missing, signed out or broken
@@ -444,6 +446,7 @@ inkshell/
 └── tests/
     └── e2e/
         ├── study.spec.ts              # A whole turn, pointing, dictation, settings, setup, restart
+        ├── card.spec.ts               # The card stays put, shows one message, and glides into the whole conversation
         ├── safety.spec.ts             # The student's work survives whatever happens around it
         ├── desk.ts                    # The built app with an empty data folder, and a pen
         └── fake-agy.mjs               # Stands in for `agy`

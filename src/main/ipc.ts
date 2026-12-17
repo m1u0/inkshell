@@ -93,10 +93,10 @@ export function installIpc(store: Sessions, client: AcpClient) {
   }
   handle('settingsGet', () => settingsSchema.parse(store.settings.value))
   handle('settingsSet', (value) => {
-    const { theme, cursor } = changeSettingsSchema.parse(value)
-    if (!theme && !cursor) return
-    if (theme) nativeTheme.themeSource = theme
-    return store.settings.update({ ...(theme && { theme }), ...(cursor && { cursor }) })
+    const change = changeSettingsSchema.parse(value)
+    const entries = Object.entries(change).filter(([, v]) => v !== undefined)
+    if (change.theme) nativeTheme.themeSource = change.theme
+    if (entries.length) return store.settings.update(Object.fromEntries(entries))
   })
   handle('notebooksList', () => store.list())
   handle('notebooksOpen', (value) => store.open(notebookIdSchema.parse(value)).then(opened))

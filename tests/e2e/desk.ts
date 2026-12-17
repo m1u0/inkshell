@@ -16,7 +16,7 @@ interface SavedElement {
 }
 
 /** The built app with its own empty data folder, and a pen. */
-class Desk {
+export class Desk {
   app!: ElectronApplication
   page!: Page
   constructor(readonly data: string) {}
@@ -24,9 +24,23 @@ class Desk {
   async launch(agy = resolve('tests/e2e/fake-agy.mjs')) {
     this.app = await _electron.launch({ args: ['.'], colorScheme: 'no-preference', env: { ...(process.env as Record<string, string>), INKSHELL_DATA_DIR: this.data, INKSHELL_AGY_PATH: agy } })
     this.page = await this.app.firstWindow()
-    // Only the test's pen may touch the board, not the real cursor passing over it.
-    await this.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setIgnoreMouseEvents(true))
+    // Only the test's pen may touch the board. macOS reports the real cursor even where it rests, so the window goes beside it.
+    await this.app.evaluate(({ BrowserWindow, screen }) => {
+      const window = BrowserWindow.getAllWindows()[0]!
+      const { x } = screen.getCursorScreenPoint()
+      const { width, y } = window.getBounds()
+      window.setIgnoreMouseEvents(true)
+      window.setPosition(x < screen.getPrimaryDisplay().bounds.width / 2 ? x + 20 : x - width - 20, y)
+    })
     await expect(this.page.locator('.tutor-card')).toBeVisible()
+    // A new window ignores input until it has drawn itself.
+    const board = this.page.locator('.excalidraw canvas.interactive')
+    await board.evaluate((canvas) => canvas.addEventListener('pointermove', () => (canvas.dataset.awake = 'true'), { once: true }))
+    await expect(async () => {
+      await this.move([700, 500])
+      await this.move([701, 500])
+      await expect(board).toHaveAttribute('data-awake', 'true', { timeout: 100 })
+    }).toPass()
   }
 
   /**

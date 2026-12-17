@@ -118,9 +118,12 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
       },
       {
         label: 'View',
-        submenu: app.isPackaged
-          ? [{ role: 'togglefullscreen' }]
-          : [{ role: 'toggleDevTools' }, separator, { role: 'togglefullscreen' }]
+        submenu: [
+          action('Expand Conversation', 'conversation', 'CmdOrCtrl+E'),
+          separator,
+          ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }, separator]),
+          { role: 'togglefullscreen' }
+        ]
       },
       {
         label: 'Canvas',

@@ -21,6 +21,7 @@ export type TurnRequest = z.infer<typeof s.turnRequestSchema>
 export type CanvasCommand = z.infer<typeof s.canvasCommandSchema>
 export type CanvasResult = z.infer<typeof s.canvasResultSchema>
 export type Settings = z.infer<typeof s.settingsSchema>
+export type CardPlace = NonNullable<Settings['card']>
 
 /** Stored on every element the tutor creates, as `customData.inkshell`. Anything without it is the student's. */
 export interface TutorMark {
@@ -131,7 +132,7 @@ export interface CanvasRequest {
 }
 
 /** Menu bar items the renderer carries out. Mode, model and export stay in main. */
-export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings'
+export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings' | 'conversation'
 
 type Unsubscribe = () => void
 

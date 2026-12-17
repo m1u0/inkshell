@@ -78,6 +78,8 @@ export function Whiteboard(props: Props) {
   const [initialData] = useState<ExcalidrawInitialDataState>(() => ({
     ...scene,
     appState: {
+      // Excalidraw may finish loading after the tool was set below, and would go back to its own.
+      activeTool: { type: 'freedraw', customType: null, locked: false, lastActiveTool: null },
       viewBackgroundColor: 'transparent',
       scrollX: notebook.scroll.x,
       scrollY: notebook.scroll.y,

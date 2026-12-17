@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Rect, Settings, TutorStatus } from '../shared/types'
+import type { Settings, TutorStatus } from '../shared/types'
 import { useAutosave } from './canvas/autosave'
 import { runCommand } from './canvas/bridge'
-import { crowding } from './canvas/crowding'
 import type { PenColor, PenWidth } from './canvas/ink'
 import { removeElements } from './canvas/lasso'
 import type { Loop } from './canvas/pointing'
 import { boardOf, pointingAt, viewportOf } from './canvas/snapshot'
 import { type Board, type Tool, Whiteboard } from './canvas/Whiteboard'
-import { ActivityLine } from './components/ActivityLine'
 import { CardNote } from './components/CardNote'
-import { MessageText } from './components/MessageText'
 import { NotebookMenu } from './components/NotebookMenu'
 import { OnboardingSheet } from './components/OnboardingSheet'
 import { PenMenu } from './components/PenMenu'
 import { SettingsMenu } from './components/SettingsMenu'
+import { Thread } from './components/Thread'
 import { type Menu, TopRow } from './components/TopRow'
 import { type CardHandle, TutorCard } from './components/TutorCard'
 import { TROUBLE } from './components/trouble'
@@ -78,6 +76,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
   const [loop, setLoop] = useState<Loop | null>(null)
   const [inking, setInking] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
+  const [isExpanded, setExpanded] = useState(false)
 
   const autosave = useAutosave(notebook, board)
   const penRests = useCallback(() => board.current?.penRests() ?? Promise.resolve(), [])
@@ -95,18 +94,17 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     onSend: (text) => {
       lastLoop.current = loop
       dropLoop()
+      card.current!.rest()
       conversation.send(text, look(loop))
     },
-    onWords: () => {
-      conversation.back(-Infinity)
-      onMenu(null)
-    },
+    onWords: () => onMenu(null),
     onBegin: () => setLoop((now) => now ?? board.current?.takeRecentLoop() ?? null)
   })
   const retry = () => conversation.retry(look(lastLoop.current))
 
   /** Changes tools. A selection ends with the select tool, unless the student is talking about it. */
   function pick(next: Tool) {
+    card.current!.collapse()
     setTool(next)
     setLoop((now) => (now && reply.draft ? { path: now.path } : null))
     onMenu(null)
@@ -136,13 +134,13 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
         try {
           const { api } = board.current
           const result = await runCommand(api, request, {
-            card: () => card.current?.rect() ?? null,
+            card: () => card.current!.rect(),
             penRests,
             isWanted: () => !cancelled.current.has(request.requestId)
           })
           if (result.ok && result.type === 'placed') {
             const { x, y } = viewportOf(api)
-            card.current?.uncover({ ...result.bounds, x: result.bounds.x - x, y: result.bounds.y - y })
+            card.current!.reveal({ ...result.bounds, x: result.bounds.x - x, y: result.bounds.y - y })
           }
           return result
         } catch (reason) {
@@ -173,7 +171,11 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     onMenu(null)
     void notebooks.create()
   }
-  const actions = { undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create, pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser'), settings: toggleSettings }
+  function toggleConversation() {
+    onMenu(null)
+    card.current!.toggle()
+  }
+  const actions = { undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create, pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser'), settings: toggleSettings, conversation: toggleConversation }
   const latest = useRef(actions)
   useEffect(() => {
     latest.current = actions
@@ -184,8 +186,8 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     if (menu) return onMenu(null)
     if (loop || tool === 'select') dropLoop()
     reply.hold()
-    if (conversation.isPast) conversation.back(-Infinity)
-    else if (!reply.draft) conversation.cancel()
+    if (card.current!.collapse() || reply.draft) return
+    conversation.cancel()
   }
 
   const onInking = useCallback(
@@ -201,21 +203,12 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     if (inking) restart()
   }, [inking, restart])
 
-  const crowd = useCallback(() => {
-    const api = board.current?.api
-    if (!api) return () => 0
-    const { x, y } = viewportOf(api)
-    const cost = crowding(api.getSceneElements())
-    return (area: Rect) => cost({ ...area, x: area.x + x, y: area.y + y })
-  }, [])
-
-  const { content, hasAction } = autosave.isFailing
-    ? { content: <UnsavedNote onRetry={() => void autosave.flush().catch(console.error)} />, hasAction: true }
-    : whatToShow(conversation, status, retry)
+  const note = autosave.isFailing ? <UnsavedNote onRetry={() => void autosave.flush().catch(console.error)} /> : noteFor(conversation, status, retry)
 
   return (
     <div
       className="desk"
+      data-expanded={isExpanded}
       onKeyDown={(event) => {
         if (event.key === 'Escape') escape()
         if ((event.key === 'Backspace' || event.key === 'Delete') && loop?.ids && !reply.draft) {
@@ -286,61 +279,30 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
           />
         )}
       </TopRow>
-      <TutorCard
-        handle={card}
-        box={box}
-        messageKey={conversation.shown.id}
-        isPast={conversation.isPast}
-        reply={reply}
-        hasAction={hasAction}
-        isInking={inking}
-        menu={menu}
-        crowd={crowd}
-        onBack={conversation.back}
-        isOldest={conversation.isOldest}
-        onForget={() => conversation.back(-Infinity)}
-      >
-        {content}
+      <TutorCard handle={card} box={box} reply={reply} place={settings.card} onPlace={(place) => onSettings({ card: place })} isExpanded={isExpanded} onExpand={setExpanded} isInking={inking} isBusy={conversation.isBusy} onStop={conversation.cancel} menu={menu}>
+        <Thread messages={conversation.messages} activity={conversation.activity} note={note} />
       </TutorCard>
     </div>
   )
 }
 
-/** The board is only in memory. Nothing matters more, so this takes the card until it is solved. */
+/** The board is only in memory. Nothing matters more, so this stays on the card until it is solved. */
 const UnsavedNote = ({ onRetry }: { onRetry(): void }) => (
   <CardNote action="Try again" onAction={onRetry}>
     I can’t save this notebook. Keep it open, and check that your Mac has free space.
   </CardNote>
 )
 
-/** The card shows one thing: what stands in the way, or else the last message. */
-function whatToShow(conversation: Conversation, status: TutorStatus, retry: () => void) {
-  const { shown, isPast, activity, error } = conversation
-  if (!isPast && status.state !== 'ready' && status.state !== 'checking') {
-    return { content: <OnboardingSheet status={status} />, hasAction: status.state !== 'signing-in' }
-  }
-  if (!isPast && error) {
-    return {
-      content: (
-        <CardNote action="Try again" onAction={retry}>
-          {TROUBLE[error]}
-        </CardNote>
-      ),
-      hasAction: true
-    }
-  }
-  return {
-    content:
-      shown.author === 'tutor' ? (
-        <MessageText text={shown.text} />
-      ) : (
-        <>
-          <p className="said">{shown.text}</p>
-          {activity && !isPast && <ActivityLine activity={activity} />}
-        </>
-      ),
-    hasAction: false
-  }
+/** What stands between the student and an answer, if anything. */
+function noteFor({ error }: Conversation, status: TutorStatus, retry: () => void) {
+  if (status.state !== 'ready' && status.state !== 'checking') return <OnboardingSheet status={status} />
+  return (
+    error && (
+      <CardNote action="Try again" onAction={retry}>
+        {TROUBLE[error]}
+      </CardNote>
+    )
+  )
 }
 
 function useTutorStatus(): TutorStatus {

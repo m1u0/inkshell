@@ -25,7 +25,10 @@ const id = randomUUID()
 const turnId = randomUUID()
 const store = {
   current: id,
-  settings: { value: { theme: 'dark', cursor: 'crosshair', model: 'private', last: id }, update: vi.fn() },
+  settings: {
+    value: { theme: 'dark', cursor: 'crosshair', card: null, model: 'private', last: id },
+    update: vi.fn()
+  },
   open: vi.fn(async (id: string) => ({ id })),
   save: vi.fn()
 }
@@ -127,16 +130,23 @@ it('bridges cancellation ids and reports a rejected flush as a failure', async (
 })
 
 it('exposes only public preferences and applies validated changes without clearing missing keys', () => {
-  expect(invoke(INVOKE.settingsGet, undefined)).toEqual({ theme: 'dark', cursor: 'crosshair' })
+  expect(invoke(INVOKE.settingsGet, undefined)).toEqual({ theme: 'dark', cursor: 'crosshair', card: null })
   expect(() => invoke(INVOKE.settingsSet, { theme: 'light', cursor: 'unknown' })).toThrow()
   expect(electron.nativeTheme.themeSource).toBe('system')
-  invoke(INVOKE.settingsSet, { theme: undefined, model: 'other' })
+  invoke(INVOKE.settingsSet, { theme: undefined, card: undefined, model: 'other' })
   expect(store.settings.update).not.toHaveBeenCalled()
   invoke(INVOKE.settingsSet, { cursor: undefined, theme: 'light', last: null })
   expect(electron.nativeTheme.themeSource).toBe('light')
   invoke(INVOKE.settingsSet, { theme: undefined, cursor: 'crosshair' })
-  expect(store.settings.update.mock.calls).toEqual([[{ theme: 'light' }], [{ cursor: 'crosshair' }]])
+  expect(store.settings.update.mock.calls).toStrictEqual([[{ theme: 'light' }], [{ cursor: 'crosshair' }]])
   expect(electron.nativeTheme.themeSource).toBe('light')
+})
+
+it('saves and resets the card position', () => {
+  const card = { side: 'right', x: 10, y: 20 }
+  invoke(INVOKE.settingsSet, { card })
+  invoke(INVOKE.settingsSet, { card: null })
+  expect(store.settings.update.mock.calls).toEqual([[{ card }], [{ card: null }]])
 })
 
 it('bridges preferences and delivers Settings once when the window opens before React subscribes', async () => {

@@ -28,10 +28,8 @@ interface Live {
 }
 
 export interface Conversation {
-  /** The one message on the card. */
-  shown: Message
-  /** The shown message is an earlier one. */
-  isPast: boolean
+  /** Never empty. The last one may still be arriving. */
+  messages: readonly Message[]
   /** What the tutor is doing, from the moment it is asked until it starts answering. */
   activity: Activity | null
   isBusy: boolean
@@ -39,9 +37,6 @@ export interface Conversation {
   send(text: string, turn: Turn): void
   retry(turn: Turn): void
   cancel(): void
-  /** Walks back (1) and forward (-1) through the messages. */
-  back(by: number): void
-  isOldest: boolean
 }
 
 /**
@@ -53,7 +48,6 @@ export function useConversation(notebook: Notebook, penRests: () => Promise<void
   const [messages, setMessages] = useState<Message[]>(() => (notebook.messages.length ? notebook.messages : [OPENING]))
   const [live, setLive] = useState<Live | null>(() => resume(notebook))
   const [words, setWords] = useState(0)
-  const [ago, setAgo] = useState(0)
   const may = useRef(false)
   const asked = useRef<{ turnId: string; text: string } | null>(null)
   if (!asked.current) {
@@ -113,7 +107,6 @@ export function useConversation(notebook: Notebook, penRests: () => Promise<void
       asked.current = { turnId, text }
       may.current = false
       setWords(0)
-      setAgo(0)
       setLive({ turnId, text: '', activity: STARTING, done: null, error: null })
       window.inkshell.tutor
         .send({ turnId, notebookId, text, ...turn })
@@ -141,22 +134,15 @@ export function useConversation(notebook: Notebook, penRests: () => Promise<void
   }, [live])
 
   const answer: Message | null = live && words > 0 ? { id: `${live.turnId}-reply`, author: 'tutor', text: pieces(arrived).slice(0, words).join(''), createdAt: 0 } : null
-  const all = answer ? [...messages, answer] : messages
-  const index = Math.max(0, all.length - 1 - ago)
-
-  const back = useCallback((by: number) => setAgo((now) => Math.max(0, Math.min(all.length - 1, now + by))), [all.length])
 
   return {
-    shown: all[index]!,
-    isPast: ago > 0,
+    messages: answer ? [...messages, answer] : messages,
     activity: live && !live.error && !answer ? live.activity : null,
     isBusy: !!live && !live.error,
     error: live?.error ?? null,
     send,
     retry,
-    cancel,
-    back,
-    isOldest: index === 0
+    cancel
   }
 }
 

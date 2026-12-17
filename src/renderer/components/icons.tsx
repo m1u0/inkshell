@@ -38,3 +38,27 @@ export const PlusIcon = () => (
     <path d="M10 4.500v11M4.500 10h11" />
   </svg>
 )
+
+export const ExpandIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M11.5 4H16v4.500M16 4l-5 5M8.500 16H4v-4.500M4 16l5-5" />
+  </svg>
+)
+
+export const CollapseIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M15.500 9H11V4.500M11 9l5-5M4.500 11H9v4.500M9 11l-5 5" />
+  </svg>
+)
+
+export const SendIcon = () => (
+  <svg className="icon" {...line} strokeWidth={1.8}>
+    <path d="M10 15.500v-11M5.500 9L10 4.500 14.500 9" />
+  </svg>
+)
+
+export const StopIcon = () => (
+  <svg className="icon" {...line}>
+    <rect x="6" y="6" width="8" height="8" rx="1.500" fill="currentColor" />
+  </svg>
+)

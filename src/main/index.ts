@@ -126,6 +126,8 @@ async function start() {
       backgroundColor: paper(),
       titleBarStyle: 'hiddenInset',
       trafficLightPosition: { x: 14, y: 14 },
+      // Tells the page where the window buttons end, and that full screen has none.
+      titleBarOverlay: true,
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,

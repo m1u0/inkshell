@@ -214,11 +214,24 @@ export const canvasResultSchema = z.union([
 /** Renderer's answer to one canvas request. */
 export const canvasReplySchema = z.object({ requestId: z.string(), result: canvasResultSchema })
 
-/** What the student can choose in the settings menu. */
+/**
+ * Where the student put the tutor's card. It is measured from the nearer side of the window, so it stays
+ * beside that side when the window changes size.
+ */
+export const cardSchema = z.object({
+  side: z.enum(['left', 'right']),
+  x: z.number().nonnegative(),
+  /** Below the top row. Null: it rests on the bottom edge. */
+  y: z.number().nonnegative().nullable()
+})
+
+/** What the student has chosen, in the settings menu or by arranging the window. */
 export const settingsSchema = z.object({
   /** `system` follows macOS. */
   theme: z.enum(['system', 'light', 'dark']),
   /** What shows where the pen is. */
-  cursor: z.enum(['dot', 'crosshair', 'arrow'])
+  cursor: z.enum(['dot', 'crosshair', 'arrow']),
+  /** Null until the student moves it. */
+  card: cardSchema.nullable()
 })
 export const changeSettingsSchema = settingsSchema.partial()

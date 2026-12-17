@@ -19,6 +19,10 @@ interface Options {
 
 export interface Reply {
   draft: string
+  /** When the pause began after which it sends itself. Null if it waits for Return. */
+  leaving: number | null
+  /** It goes as soon as the tutor can take it. */
+  isDue: boolean
   /** Text changed in the box. `pasted` is true when it came in through the clipboard. */
   change(text: string, pasted: boolean): void
   /** Stops a spoken reply from sending itself. */
@@ -33,18 +37,18 @@ export interface Reply {
 /** The student's unsent words, and when they go. Spoken words send themselves after a pause; typed words wait for Return. */
 export function useReply(options: Options): Reply {
   const [draft, setDraft] = useState(options.initial)
-  /** 'pause': counting down. 'due': should go as soon as it can. */
-  const [sending, setSending] = useState<'pause' | 'due' | null>(null)
-  const latest = useRef({ ...options, draft })
+  /** A number: counting down since then. 'due': should go as soon as it can. */
+  const [sending, setSending] = useState<number | 'due' | null>(null)
+  const latest = useRef({ ...options, draft, isLeaving: false })
   useLayoutEffect(() => {
-    latest.current = { ...options, draft }
+    latest.current = { ...options, draft, isLeaving: typeof sending === 'number' }
   })
   useEffect(() => void latest.current.onDraft(draft), [draft])
   const timer = useRef(0)
 
   const countDown = useCallback(() => {
     clearTimeout(timer.current)
-    setSending('pause')
+    setSending(performance.now())
     timer.current = window.setTimeout(() => (latest.current.isInking() ? countDown() : setSending('due')), amount('--t-send'))
   }, [])
 
@@ -76,7 +80,9 @@ export function useReply(options: Options): Reply {
     setDraft('')
   }, [hold])
 
-  const restart = useCallback(() => setSending((now) => (now === 'pause' ? (countDown(), now) : now)), [countDown])
+  const restart = useCallback(() => {
+    if (latest.current.isLeaving) countDown()
+  }, [countDown])
 
   useEffect(() => {
     if (sending !== 'due' || !options.canSend) return
@@ -87,5 +93,5 @@ export function useReply(options: Options): Reply {
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  return { draft, change, hold, send, restart, clear }
+  return { draft, leaving: typeof sending === 'number' ? sending : null, isDue: sending === 'due', change, hold, send, restart, clear }
 }

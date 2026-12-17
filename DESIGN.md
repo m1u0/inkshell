@@ -12,15 +12,16 @@ Inkshell turns a screenless pen tablet + voice dictation (**Wispr Flow**) into a
 
 1. **Write & annotate** freely on a full-window Excalidraw canvas with a pen tablet.
 2. **Speak** naturally using Wispr Flow (recommended), or type. Both land in the same text box, with no need to click it first.
-3. **Inkshell automatically attaches** a crisp snapshot of your active canvas region whenever your board has changed.
-4. **Gemini 4 Neon responds** as a strict Socratic tutor—asking one probing question in the glass tutor panel while placing crisp equations, circuit schematics, plots, or visual callouts directly onto open space on your board.
+3. **Inkshell automatically describes what changed** since the tutor last looked—new, changed, erased, and moved work—and attaches crisp pictures of only those parts.
+4. **Gemini 4 Neon responds** as a Socratic tutor—one short reply with at most one question in a small floating card, while placing equations, circuit schematics, plots, or amber "look here" marks directly onto clear paper on your board.
 
 ### Design Principles
 
-1. **Paper first, chrome invisible.** The whiteboard fills 100% of the window. Every UI control is a quiet, translucent macOS surface that yields while you write.
+1. **Paper first, chrome quiet.** The whiteboard fills 100% of the window. The few controls sit on small translucent pills that stay put, so you always know where they are, and never cover your writing for long.
 2. **Ruthless v1 discipline.** Borrow proven experiential primitives (Excalidraw for ink, Wispr Flow for dictation, Antigravity ACP for Gemini 4 Neon, MathJax/KaTeX for math). Build only the thin, deeply polished seam that unites them.
-3. **Respect the pen and viewport.** Never steal focus mid-stroke, never hijack zoom/pan when the tutor draws, and never allow the tutor to alter or delete student ink.
-4. **Craft over feature count.** A small app that feels like Apple Freeform meets Linear is vastly better than a sprawling workbench.
+3. **Respect the pen and viewport.** Never steal focus mid-stroke, never move the paper when the tutor draws, and never allow the tutor to alter or delete student ink.
+4. **Few colors, one meaning each.** Monochrome ink and paper; amber belongs to the tutor and always means "look here".
+5. **Craft over feature count.** Compact, harmonious spacing and smooth, interruptible motion. A small app that feels like Apple Freeform meets Linear is vastly better than a sprawling workbench.
 
 ---
 
@@ -30,13 +31,13 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 
 | Area | In Scope for v1 | Explicitly Out of Scope for v1 (Rationale) |
 |---|---|---|
-| **Whiteboard** | `@excalidraw/excalidraw` with custom macOS styling, Freedraw defaults, dot-grid toggle | Custom Metal canvas, js-draw/Quickdraw comparison, custom stroke engine |
+| **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, lasso select, eraser, undo; three inks, three widths; fixed 100% writing scale on a dot grid | Custom Metal canvas, custom stroke engine, shape tools, zoom levels, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
-| **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (High) with effort/model picker | Separate Codex / Claude Code CLI adapters (Antigravity ACP already exposes Neon + Opus/Sonnet; provider abstraction can follow later) |
-| **Tutor Canvas Output** | Typeset LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, translucent callout highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
+| **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low) with model and thinking-level menus | Separate Codex / Claude Code CLI adapters (Antigravity ACP already exposes Neon + Opus/Sonnet; provider abstraction can follow later) |
+| **Tutor Canvas Output** | Typeset LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
 | **Pedagogy & State** | Existing `socratic-tutor` prompt discipline + ACP native `session/resume` | Custom SQLite mastery database, separate skill-tree dashboard UI |
-| **Storage** | Atomic local files per session (`meta.json`, `scene.excalidraw`, `messages.json`) | SQLite / native addons (`better-sqlite3` rebuild friction), cloud sync, multi-device |
-| **Platform & Polish** | macOS Apple Silicon / Intel native-feeling Electron app (vibrancy, hiddenInset titlebar, native menu bar, Light/Dark sync) | Windows/Linux support, PDF import, radial pen menus, custom Wacom/tablet driver hooks, auto-updater |
+| **Storage** | Atomic local files per notebook (`meta.json`, `scene.excalidraw`, `messages.json`, `seen.json`) | SQLite / native addons (`better-sqlite3` rebuild friction), cloud sync, multi-device |
+| **Platform & Polish** | macOS Apple Silicon Electron app (hiddenInset title bar, native menu bar, Light/Dark sync), ad-hoc signed for this Mac | Windows/Linux support, PDF import, radial pen menus, custom Wacom/tablet driver hooks, auto-updater, Developer ID notarization |
 
 ---
 
@@ -46,107 +47,112 @@ Electron apps feel "webby" when they ship generic SaaS toolbars, harsh opaque pa
 
 ### 3.1 Window & Native macOS Chrome
 
-- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }` (tucked into the corner; the title and tools sit on the same center line, on pills of translucent paper, so writing that scrolls under them shows through softly), the whole top row is `-webkit-app-region: drag` between the title and the tools, so a press there moves the window and never draws. In full screen, where there are no window buttons, the title moves to the left edge.
-- **Native materials & depth:** Translucent frosted HUD surfaces (`backdrop-filter: blur(24px) saturate(180%)`) with crisp `0.5px`/`1px` hairline borders, subtle inner top highlights, and layered macOS shadows—paired with `nativeTheme` so switching macOS Light/Dark mode transitions the entire app seamlessly.
-- **Native macOS Menu Bar:** Standard `Inkshell`, `File`, `Edit`, `View`, `Canvas`, `Tutor`, and `Window` menus with authentic system shortcuts (`Cmd+N` new session, `Cmd+O` sessions, `Cmd+S` save/export `.excalidraw`, `Cmd+\` toggle tutor panel, `Cmd+L` focus composer, `Cmd+0` reset writing zoom, `Cmd+Shift+0` fit all, `Cmd+,` settings).
-- **Typography:** System `SF Pro` (`-apple-system, BlinkMacSystemFont`) for all UI chrome, `SF Mono` for technical labels/shortcuts, and `KaTeX` / `Computer Modern` for mathematics in both the tutor panel and canvas.
+- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }`. One persistent top row shares the traffic lights' center line: the notebook title on the left, the tools in the middle, settings on the right, each on a pill of translucent paper with a light blur, so writing that scrolls under them shows through softly. The whole row drags the window; the pills themselves stay clickable, and a press there never draws. In full screen, where there are no window buttons, the title moves to the left edge.
+- **Native materials & depth:** Crisp `0.5px` hairline edges and soft layered shadows instead of heavy borders. Full pills with a visible hover. Theme follows macOS (`nativeTheme`) unless the student picks Light or Dark in settings.
+- **Native macOS Menu Bar:** `Inkshell` (`Cmd+,` settings), `File` (`Cmd+N` new notebook, `Cmd+O` open notebook, `Cmd+S` export drawing, `Cmd+Shift+S` export image), `Edit` (`Cmd+Z` / `Cmd+Shift+Z`), `View` (`Cmd+E` expand conversation, full screen), `Canvas` (pen, select, eraser), `Tutor` (mode, model, thinking level), and `Window`.
+- **Typography:** System `SF Pro` (`-apple-system, BlinkMacSystemFont`) for all UI, `16px` for the conversation (clearly larger than the `13px` title), and `KaTeX` / `Computer Modern` for mathematics in the card and on the board.
 
 ### 3.2 Spatial Layout
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●   [Sessions]  RC Circuits & Laplace  ·  Neon High ▾          [Grid] [Panel]│  ← Minimal translucent top overlay
+│ ● ● ●  ( RC Circuits & Laplace )        ( ✎  ⬚  ⌫  ↶ )                      (⚙) │  ← Persistent translucent pills
+│ ┌──────────────────────────────┐ ⤢                                               │    (whole row drags the window)
+│ │ Your loop equation is sound. │ ← appears when the pointer comes near            │
+│ │ If V_in steps to 1 V, what   │                                                  │
+│ │ does v_out(t) do as t → ∞?   │  ← Tutor card: the last message only,           │
+│ │                              │    dragged anywhere, double-click or Cmd+E      │
+│ │ Reply                        │    to expand into the whole conversation       │
+│ └──────────────────────────────┘                                                  │
 │                                                                                  │
-│                                                                                  │
-│                                                  ┌─────────────────────────────┐ │
-│                                                  │  Tutor · Socratic ▾      ×  │ │  ← Floating glass card
-│                                                  ├─────────────────────────────┤ │    (collapsible Cmd+\,
-│                                                  │                             │ │     resizable 340–520px)
-│              100% Edge-to-Edge                   │  Look at your KVL loop on   │ │
-│              Excalidraw Canvas                   │  the right. If i(t) flows   │ │
-│           (Warm Paper / Graphite Slate)          │  clockwise, what sign does  │ │
-│                                                  │  v_C(t) take as t → 0⁺?     │ │
-│                                                  │                             │ │
-│                                                  │  ┌───────────────────────┐  │ │
-│                                                  │  │ ◇ Placed RC circuit   │  │ │  ← Inline canvas action
-│                                                  │  │   Jump · Undo         │  │ │    chip
-│                                                  │  └───────────────────────┘  │ │
-│                                                  │                             │ │
-│                                                  ├─────────────────────────────┤ │
-│                                                  │ [◉ Board changes attached]  │ │  ← Auto-dirty indicator
-│                                                  │ Speak with Wispr Flow or    │ │
-│                                                  │ type here...           [↑]  │ │  ← Wispr Flow composer
-│                                                  └─────────────────────────────┘ │
-│                                                                                  │
-│              ┌─────────────────────────────────────────┐                         │
-│              │  ✎  🖍  ⌫  ⬚  ↗  T   │  ↶  ↷  │  100%   │                         │  ← Minimal macOS tool pill
-│              └─────────────────────────────────────────┘                         │
+│              100% Edge-to-Edge                 ┌──────────────┐                  │
+│              Excalidraw Canvas                 │  RC circuit  │ ← Tutor drawing,  │
+│           (Warm Paper / Graphite)              │   (SVG)      │   placed on clear │
+│                                                └──────────────┘   paper in view  │
+│        V_out/V_in = 1/(sRC (−) 1)                                                │
+│                         ◯ ← amber "look here" mark                               │
 └──────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+Expanded, the card glides into a centered conversation page (`620px` wide) while the board dims behind it: the tutor's messages in plain text, the student's in quiet right-aligned bubbles, the reply box at the bottom. The same button outside the card's top corner, `Cmd+E`, a double-click, or `Esc` brings it back.
+
 ### 3.3 Stripping Excalidraw Web Clutter
 
-Excalidraw's default web UI contains welcome banners, hamburger menus, GitHub links, help dialogs, library browsers, and footer clutter that break native immersion. Inkshell will:
+Excalidraw's default web UI contains welcome banners, hamburger menus, GitHub links, help dialogs, library browsers, and footer clutter that break native immersion. Inkshell:
 
-- Disable built-in web chrome via `UIOptions` (`canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false, changeViewBackgroundColor: false }`, `welcomeScreen: false`).
-- Hide Excalidraw's default top-left hamburger menu, bottom-left help button, and redundant overlays via scoped CSS, surfacing only the essential drawing controls in a compact, translucent macOS floating pill.
-- Keep Excalidraw's native element-properties inspector compact and tucked neatly to the left edge *only when an object is selected or actively configuring pen stroke/color*.
+- Disables built-in web chrome via `UIOptions` and turns off its single-letter shortcuts, its own paste handling, and file drops (a dropped file would replace the student's board).
+- Hides all of Excalidraw's interface via scoped CSS (`excalidraw-skin.css`). Inkshell's own top row replaces the toolbar, and a small pen menu replaces the properties panel: ink, blue or red, in fine, medium or bold.
+- Opens every notebook in Freedraw, including when Excalidraw finishes loading late and would otherwise fall back to its selection tool.
 
 ### 3.4 Color Palettes
 
-| Token | Light Mode ("Warm Paper") | Dark Mode ("Graphite Slate") |
+Every interface value lives in `styles/tokens.css`; main repeats only the ink, amber, and paper values for SVGs and the window background. A color close to an existing one is the existing one.
+
+| Token | Light Mode ("Warm Paper") | Dark Mode ("Graphite") |
 |---|---|---|
-| Canvas surface | `#FAF9F6` (soft archival off-white, reduces eye strain) | `#16171A` (deep neutral graphite, never pure black) |
-| Subtle dot grid | `rgba(28, 30, 36, 0.11)` at 24px spacing | `rgba(255, 255, 255, 0.08)` at 24px spacing |
-| Glass HUD surface | `rgba(252, 252, 250, 0.78)` + `blur(24px)` | `rgba(28, 30, 35, 0.78)` + `blur(24px)` |
-| Hairline border | `rgba(15, 23, 42, 0.09)` | `rgba(255, 255, 255, 0.10)` |
-| Default pen ink | `#1C1E24` | `#ECEEF2` |
-| Tutor highlight accent | `#2563EB` (soft tint `rgba(37, 99, 235, 0.12)`) | `#60A5FA` (soft tint `rgba(96, 165, 250, 0.16)`) |
+| Canvas surface | `#F7F6F2` (soft archival off-white) | `#17181B` (deep neutral graphite, never pure black) |
+| Dot grid | `rgba(30, 34, 43, 0.14)` at 24px spacing | `rgba(255, 255, 255, 0.085)` at 24px spacing |
+| Pills | Paper at 78% + light blur | Paper at 78% + light blur |
+| Card | `#FDFDFC` | `#1D1E22` |
+| Ink / quiet text | `#1E222B` / `#62676F` | `#ECEDEF` / `#A0A5AE` |
+| Hover / pressed wash | 5% / 9% of ink | 6% / 11% of white |
+| Tutor mark | Amber `#C07A00` | Stored as `#C07A00`, shown as a lighter amber (≈`#EDB24C`) through the dark filter |
+
+The board is always stored in light colors. Dark mode only recolors what is shown, so a notebook and the tutor's drawings never depend on the theme.
 
 ### 3.5 Screenless Pen Tablet Ergonomics
 
 A screenless tablet depends entirely on spatial predictability and muscle memory:
 
-- **Pen-ready on launch:** Every new session starts in **Freedraw** mode with crisp math-friendly defaults (thin-medium stroke width, minimal roughness, high-contrast ink) and optional subtle dot grid.
-- **Auto-quiet HUD while writing:** On active pen/pointer stroke (`pointerdown` on canvas), floating overlays disable hit-testing (`pointer-events: none`) and stay visually calm until `pointerup`, eliminating accidental toolbar clicks or hover flicker mid-equation.
-- **Viewport sovereignty:** Tutor insertions **never** pan or zoom the camera automatically. If an insertion lands partially outside the current viewport, the tutor card shows a subtle `Jump` button.
-- **Calibrated writing scale:** `Cmd+0` snaps cleanly to **100% writing zoom** (preserving physical hand-to-screen mapping). `Cmd+Shift+0` fits the whole board.
-- **Precision nib cursor:** In Freedraw mode, render a crisp minimal dot cursor matching the active ink size/color so hover position is unmistakable before the nib touches down.
+- **Pen-ready on launch:** Every notebook opens in **Freedraw** with crisp math-friendly defaults (thin-medium stroke, minimal roughness, high-contrast ink) on a subtle dot grid.
+- **The pen's own gestures:** The side button (and the far end of the pen) erases. Holding still for a moment at the end of a stroke straightens it into a line.
+- **Fixed writing scale:** The board always stays at 100%, preserving the hand-to-screen mapping. Two fingers on a trackpad, or Space and drag, move the paper, and some of the work always stays in the window, so nobody scrolls away and gets lost.
+- **Select by drawing around:** The select tool draws a loop, or a tap picks up one thing; drag inside to move everything at once, and `Delete` removes it, each as one undo step.
+- **Pointing:** While asking, a big closed loop around something means "this"—also a selection loop, or one drawn in the moments before replying. It is sent to the tutor as a close-up and is never kept as ink.
+- **Viewport sovereignty:** Tutor drawings **never** pan or zoom the camera. They land on clear paper in view, away from the card, shrinking up to 70% to fit. Only a full page sends them below the work, and the tutor is told so it can say where.
+- **Pointers that say what will happen:** For the pen, a dot sized and colored like the ink, a crosshair in the ink's color, or the plain macOS arrow; a ring as wide as what the eraser removes, and a hand over a selection. macOS draws them, so they never trail behind the hand.
 
 ### 3.6 Wispr Flow–First Composer Interaction
 
 There is one text box and two ways to fill it: typing, or (recommended) dictation from a third-party tool such as **Wispr Flow**, which pastes into the same box. Inkshell has no voice input of its own, so there are no microphone, recording, or dictation controls.
 
-- **Text always finds the box:** Any text typed, pasted, or dictated anywhere in the window goes into the text box. The student never has to select it first, including right after launch, with a tool or menu active, or in the middle of a pen stroke.
-  - The box holds keyboard focus by default. Clicking a control or drawing on the canvas never takes it away.
+- **Text always finds the box:** Any text typed, pasted, or dictated anywhere in the window goes into the text box. The student never has to select it first, including right after launch, with a tool or menu active, after erasing, or in the middle of a pen stroke.
+  - The box holds keyboard focus by default. Clicking a control or drawing on the canvas never takes it away, and the caret comes back if Excalidraw clears it.
   - Window-level `keydown` and `paste` handlers catch anything that arrives while focus is elsewhere.
-  - Excalidraw must not receive this input: disable its single-letter tool shortcuts and its own paste handling, which would otherwise drop the text onto the board.
   - The one exception is a field the student deliberately opened, such as renaming a notebook.
-- **Quiet while composing:** The reply is gray and less prominent than the tutor's last message. No focus ring, heavy border, or progress bar. While the reply is empty it takes no space, so the tile is only as tall as the message. Keep the box full-size and focused but transparent, so dictation tools can still find it.
-- **Sending:** Pasted or dictated text sends itself after a 2.6-second pause, and any key cancels that. Typed text waits for `Enter`.
-- **Automatic visual context pill:** Above the text box sits a quiet toggle pill:
-  - Default when strokes changed since last turn: `Board changes attached` (viewport snapshot, or `Selection attached` if elements are currently selected).
-  - Default when board is unchanged: `No new board changes` (click to force-attach full board or viewport).
-  - Click pill to cycle: `Auto (Viewport)` → `Selection` → `Full board` → `Text only`.
-- **Fast submit:** `Enter` sends (with `Shift+Enter` for newline), and `Cmd+Enter` always sends. While Neon is thinking, you can immediately keep writing on the canvas without a single dropped stroke.
-- **Collapsed mode:** When the tutor panel is collapsed (`Cmd+\`), a sleek compact floating pill remains at the bottom-right showing the latest short prompt or a quick-expand click, keeping 98% of the screen pure paper.
+- **Quiet while composing:** On the card, the reply is quiet gray text under the message, with no focus ring or border; on the expanded page it sits in a pill at the bottom. While the reply is empty it takes no space on the card, so the card is only as tall as the message. The box stays full-size and focused but transparent, so dictation tools can still find it.
+- **Sending:** Pasted or dictated text sends itself after a 2.6-second pause; any key cancels that. Typed text waits for `Enter` (`Shift+Enter` for a new line). On the card there is no button: `Enter` sends and `Esc` stops the tutor.
+- **One button on the page:** Expanded, a single button sends while composing and stops while the tutor answers, with a ring around it counting down the dictation pause.
+- **`Esc`, in order:** closes a menu, clears the selection, collapses the page, and only then stops the tutor, and only if the reply is empty.
+- **Never in the way of the pen:** While Neon is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
+- **No attachment controls:** What the tutor sees is decided automatically (Section 5.3), so there is nothing to toggle.
+
+### 3.7 The Tutor Card
+
+- **One message at a time:** The compact card (`340px`) shows only the latest message—usually the tutor's, or the student's own words with the activity line until the reply begins—and the reply box. Earlier messages are not shown or scrollable there.
+- **Movable, remembered:** Drag the card anywhere; its place is kept between launches and always stays inside the window. It has no size of its own to adjust.
+- **Expand when you want the history:** Double-click, `Cmd+E`, or a small button just outside the card's top corner, on the side away from the nearer window edge. The button appears when the pointer comes within `64px` of the card and stays hidden while the student writes nearby.
+- **One continuous motion:** The card's box, the text, and the surrounding turns glide together (`360ms`) into the conversation page and back. The motion starts from wherever things are, so it can be reversed halfway.
+- **Out of the way:** The card turns see-through while a stroke passes under it or a tutor drawing lands beneath it, and hides when a top-row menu covers it.
+- **What the tutor is doing:** Before the reply begins, one quiet line says what is happening—reading the board, thinking, drawing "RC circuit", marking—each with its own small animated icon, de-emphasized by color rather than size. It never shows the model's private reasoning, which could give the answer away.
+- **Plain trouble:** Problems are said once, in plain words, in the card ("I can't reach the tutor. Check your connection. What you said is saved."), with one button when there is something to do. The student's words are always kept.
 
 ---
 
 ## 4. System Architecture
 
-Inkshell runs as a standard security-hardened Electron desktop app (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` on renderer).
+Inkshell runs as a standard security-hardened Electron desktop app (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` on renderer, a strict content security policy, and no navigation or new windows).
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────┐
 │                           RENDERER PROCESS (Chromium)                      │
-│   React 19 · TypeScript · Tailwind CSS · KaTeX · @excalidraw/excalidraw    │
+│     React 18 · TypeScript · plain CSS tokens · KaTeX · @excalidraw         │
 │                                                                            │
 │  ┌──────────────────────────┐  ┌───────────────────┐  ┌─────────────────┐  │
-│  │ Excalidraw Canvas Shell  │  │ Floating Tutor    │  │ Session Drawer  │  │
-│  │ · Smart Placement Engine │  │   Glass Panel     │  │ & Top Overlay   │  │
-│  │ · Snapshot Exporter      │  │ · Markdown+KaTeX  │  │ · Model/Effort  │  │
-│  │ · Provenance & Undo      │  │ · Wispr Composer  │  │ · Mode Switcher │  │
+│  │ Excalidraw Canvas Shell  │  │ Tutor Card        │  │ Top Row & Menus │  │
+│  │ · Pen, lasso, pointing   │  │ · Markdown+KaTeX  │  │ · Notebooks     │  │
+│  │ · Placement & snapshots  │  │ · Reply & send    │  │ · Pen, settings │  │
+│  │ · Provenance & undo      │  │ · Conversation    │  │                 │  │
 │  └────────────┬─────────────┘  └─────────┬─────────┘  └────────┬────────┘  │
 └───────────────┼──────────────────────────┼─────────────────────┼───────────┘
                 │          Typed Preload IPC Bridge (contextBridge)
@@ -156,27 +162,28 @@ Inkshell runs as a standard security-hardened Electron desktop app (`contextIsol
 │  ┌──────────────────────────┐  ┌────────────────────────────────────────┐  │
 │  │ Antigravity ACP Client   │  │ Localhost Canvas MCP Server            │  │
 │  │ · spawns `agy acp`       │  │ · 127.0.0.1:<ephemeral> StreamableHTTP │  │
-│  │ · JSON-RPC over stdio    │  │ · Per-launch Bearer token auth         │  │
+│  │ · JSON-RPC over stdio    │  │ · Bearer token and name per session    │  │
 │  │ · session/new & resume   │  │ · MathJax SVG + SVG sanitizer          │  │
 │  │ · strict permission gate │  │ · Bridges tool calls ↔ Renderer IPC    │  │
 │  └────────────┬─────────────┘  └───────────────────┬────────────────────┘  │
 │               │                                    │                       │
 │  ┌────────────┴────────────────────────────────────┴────────────────────┐  │
-│  │ Local Session Store (Atomic JSON + .excalidraw files)                │  │
-│  │ ~/Library/Application Support/Inkshell/sessions/<session-id>/        │  │
+│  │ Local Notebook Store (Atomic JSON + .excalidraw files)               │  │
+│  │ ~/Library/Application Support/Inkshell/sessions/<notebook-id>/       │  │
 │  └──────────────────────────────────────────────────────────────────────┘  │
 └───────────────┬────────────────────────────────────▲───────────────────────┘
                 │ stdio JSON-RPC (ACP v1)            │ HTTP MCP (localhost)
                 ▼                                    │
        ┌─────────────────────────────────────────────┴────┐
        │            Antigravity CLI (`agy acp`)           │
-       │            Gemini 4 Neon (High default)          │
+       │            Gemini 4 Neon (Low default)           │
        └──────────────────────────────────────────────────┘
 ```
 
 ### Architectural Boundaries
 
 - **Single source of truth for the scene:** Excalidraw in the renderer owns the live scene. When the MCP server receives a `canvas_*` tool call from Antigravity, the main process validates and preprocesses assets (e.g., LaTeX → SVG, SVG sanitization), forwards a typed command over IPC to the renderer, awaits the renderer's result (element IDs, placed bounding box, or PNG bytes), and returns the MCP tool response.
+- **One turn per notebook:** Each notebook has its own tutor session and can finish its reply while another notebook is open. Its drawings reach only its own board; while that board is not open they are refused and the tutor is told.
 - **No direct renderer-to-CLI coupling:** All process spawning, ACP JSON-RPC framing, MCP HTTP serving, and atomic disk writes live exclusively in the Electron main process.
 
 ---
@@ -185,53 +192,52 @@ Inkshell runs as a standard security-hardened Electron desktop app (`contextIsol
 
 ### 5.1 Element Provenance & Student Ink Protection
 
-Every element created by the tutor carries structured metadata in Excalidraw's built-in `customData` field:
+Every element created by the tutor carries structured metadata in Excalidraw's built-in `customData.inkshell` field:
 
 ```ts
-interface InkshellElementMeta {
-  id: string;             // Stable logical object ID returned to the tutor (e.g. "obj_rc_01")
+interface TutorMark {
   author: "tutor";        // Absence of author==="tutor" means student-owned ink
+  objectId: string;       // Stable logical object ID returned to the tutor
   kind: "math" | "svg" | "elements" | "highlight";
-  batchId: string;        // Groups all elements from a single tool call for 1-click Undo
-  label?: string;         // Human-readable label shown in UI chip ("RC Low-Pass Circuit")
-  source?: string;        // Original LaTeX or sanitized SVG string for future inspection
+  turnId: string;         // The turn that placed it
+  label: string | null;   // Human-readable name ("RC Low-Pass Circuit")
+  source: string | null;  // Original LaTeX or sanitized SVG
   createdAt: number;
 }
 ```
 
 **Hard safety invariants:**
-1. **Student ink is immutable to the tutor.** `canvas_remove` verifies `el.customData?.inkshell?.author === "tutor"` before touching anything and refuses to delete student elements.
-2. **Every tutor batch is undoable.** All programmatic updates call `excalidrawAPI.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })` so `Cmd+Z` (or the inline `Undo` button on the tutor card) cleanly reverts any agent insertion.
-3. **Subtle arrival feedback.** Newly placed tutor objects trigger a brief, calm `600ms` soft-border fade pulse (rendered on a lightweight non-blocking overlay) so your eye catches what appeared without jolting your focus.
+1. **Student ink is immutable to the tutor.** `canvas_remove` refuses anything without the tutor's mark.
+2. **Every tutor drawing is one undo step.** `Cmd+Z` cleanly removes any agent insertion as a whole.
+3. **Subtle arrival feedback.** New tutor objects fade in briefly (`260ms`), never as part of the undo history and never saved half done.
+4. **Amber means now.** A highlight in a new turn removes those from earlier turns, so the board only ever points at the current question.
 
 ### 5.2 Smart Collision-Free Placement Engine
 
 When the tutor omits explicit coordinates (or passes a semantic hint), Inkshell computes a clean position in world coordinates:
 
 - Supported hints:
-  - `"below_work"` *(default for problems/follow-ups)*: Computes the bounding box of active visible elements inside (or near) the current viewport, then places the new object `48px` below the lowest visible element, left-aligned with the work column, leaving generous blank space below for derivations.
-  - `"right_of_work"`: Places `64px` to the right of the rightmost visible element, top-aligned with the viewport work area (great for side-by-side reference equations or Bode sketches).
-  - `"center_viewport"`: Centers in the current viewport (used on empty boards).
-  - `{ x: number, y: number }`: Exact world coordinates (used when annotating or pointing at a specific part of the student's derivation).
-- **Collision sweep:** Before committing any semantic placement, the engine checks intersection against all non-deleted elements (`padding = 28px`). If a collision exists, it steps downward (or rightward for `right_of_work`) in `40px` increments until clear whitespace is found.
+  - `"below_work"` *(default for problems/follow-ups)*: `48px` below the visible work, left-aligned with it, leaving space for derivations.
+  - `"right_of_work"`: `64px` to the right of the visible work (side-by-side reference equations or Bode sketches).
+  - `"center_viewport"`: Centered in view (used on empty boards).
+  - `{ x: number, y: number }`: Exact world coordinates. Editable elements are kept there even over the student's work (for annotating); math and SVG start there and move to clear paper like a hint.
+- **Collision sweep:** Checks against everything on the board (`28px` padding) and the card (`14px`), stepping downward (or rightward) in `40px` increments, then the nearest clear spot in view, then the same at 85% and 70% size. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
 
-### 5.3 Canvas Snapshot Pipeline (Push + Pull)
+### 5.3 Canvas Context Pipeline (Push + Pull)
 
-To give Gemini 4 Neon crystal-clear vision of dense handwritten equations without wasting latency or tokens:
+To give Gemini 4 Neon clear vision of dense handwriting without wasting latency or tokens:
 
-1. **Dirty tracking:** Track `getSceneVersion(elements)` against `lastSceneVersionSent`.
-2. **Automatic push on user send:** When `isDirty` (and attachment isn't set to `Text only`):
-   - **Selection active** → crop to selected elements + `48px` margin.
-   - **No selection** → crop to the **current viewport bounds** (intersected with scene bounds + padding, or the full viewport if sparse) so Neon sees exactly what the student is looking at.
-   - Export via Excalidraw's `exportToBlob` with `exportBackground: true`, `exportPadding: 24`, scaled so the longest edge is capped at **`1600px`** (PNG).
-   - Send directly as an ACP `image` content block (`mimeType: "image/png"`) in `session/prompt`, accompanied by a compact 5-line spatial header:
-     ```text
-     [Canvas Context]
-     Viewport world rect: x=120, y=80, w=1280, h=760 (zoom 1.0)
-     Snapshot scope: viewport (1520x902 px)
-     Tutor objects on board: obj_rc_01 ("RC Circuit", x=180, y=120, w=360, h=220)
-     ```
-3. **On-demand pull:** The tutor can call `canvas_inspect` anytime to zoom into a cramped equation or inspect the full board.
+1. **Memory of what was seen:** After each turn, Inkshell keeps what the tutor has seen (`seen.json`). The next message describes only the difference.
+2. **Automatic push on send:** A compact text header lists the viewport and the changes as rectangles in board units—`New`, `Changed`, `Erased`, `Moved`, removed tutor marks, the tutor's own objects, and a `Circled` area when the student pointed.
+3. **Pictures only when they help:** Crops of the changed work (older ink faded), an occasional overview, and a close-up of a circled area, each with an exact pixel-to-board formula so a highlight lands on the right term. No image is attached when nothing changed and nothing was pointed at.
+   ```text
+   [Canvas Context]
+   Viewport [0,0,1200,800]
+   New [200,180,320,44]
+   Tutor math def "Initial condition" [500,40,200,70]
+   Image 1 work (older ink faded) [140,80,440,180] 880x360 px. x=140+u*440/880 y=80+v*180/360
+   ```
+4. **On-demand pull:** The tutor can call `canvas_inspect` to see a region, the viewport, or the full board.
 
 ---
 
@@ -239,24 +245,25 @@ To give Gemini 4 Neon crystal-clear vision of dense handwritten equations withou
 
 ### 6.1 Antigravity ACP Integration (Verified against `agy` v1.5.32)
 
-Inkshell spawns the local Antigravity CLI as a managed child process:
+Inkshell spawns the local Antigravity CLI as a managed child process with its own private profile, isolated from the student's coding agent and plugins:
 
 ```text
-agy acp --stdio --sandbox
+agy acp --stdio --sandbox --disable-telemetry --include-default-customizations=false \
+        --gemini-dir=<Inkshell>/tutor-profile --agent=inkshell
 ```
 
 Verified protocol capabilities used in v1:
-- **Handshake:** `initialize` (`protocolVersion: 1`) confirms `promptCapabilities.image: true`, `mcpCapabilities.http: true`, `sessionCapabilities.resume`, and `_meta.antigravity.systemPrompt.append: true`.
-- **Auth check:** On startup, if ACP reports unauthenticated, Inkshell displays a clean native onboarding sheet prompting the user to sign in (`agy acp --login`) with a live "Retry Connection" button.
+- **Handshake:** `initialize` (`protocolVersion: 1`) requires `promptCapabilities.image` and `mcpCapabilities.http`. Inkshell uses `session/resume` when offered, else `session/load`, and sends its instructions in `_meta.antigravity.systemPrompt.append`.
+- **Auth check:** On startup, if `agy` is missing, signed out, or broken, the tutor card says so calmly, with one button: Get Antigravity, Sign in (which runs `agy acp --login`), or Try again. It checks again when sign-in finishes or the window comes back to the front.
 - **Session creation:** `session/new` passes:
   - `cwd`: Dedicated isolated scratch folder (`~/Library/Application Support/Inkshell/agent-cwd`).
   - `mcpServers`: Single localhost Streamable HTTP MCP server entry pointing to `http://127.0.0.1:<port>/mcp` with `Authorization: Bearer <ephemeral-token>`.
   - `_meta.antigravity.systemPrompt.append`: The Socratic + Canvas system instruction layer (Section 7).
-- **Model & Effort selection:** Defaults to `gemini-4-neon-high` (verified default). Exposes `configOptions` (`model` + `thought_level`: `low | medium | high | xhigh`) in the subtle top-bar pill so the user can drop to `Medium` for faster drills or raise to `XHigh` for hard proofs.
-- **Session resumption:** Reopening a saved notebook calls `session/resume` / `session/load` with the persisted `acpSessionId`, keeping full conversational memory intact.
+- **Model & Effort selection:** Defaults to Gemini 4 Neon at `low` thinking, for quick back-and-forth. The `Tutor` menu lists the models and thinking levels that `agy` reports (for Neon, `low | medium | high | xhigh`), and changes apply to the next turn.
+- **Session resumption:** Reopening a saved notebook calls `session/resume` / `session/load` with the persisted `acpSessionId`, keeping full conversational memory intact. Changing the tutor mode reopens the same session with the new instructions. If a conversation cannot be resumed, a new session is given the local transcript.
 - **Permission gate (`session/request_permission`):**
-  - **Auto-approve:** Only the six canvas tools on the active session’s exact MCP server. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
-  - **Auto-deny:** Arbitrary shell commands, filesystem writes, or external host modifications. Inkshell is a study studio, not a coding agent runner.
+  - **Auto-approve:** Only the six canvas tools on the active session's exact MCP server. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
+  - **Auto-deny:** Arbitrary shell commands, file access, web access, and `agy`'s built-in helpers, refused by the profile's settings and a pre-tool hook before they can run. Inkshell is a study studio, not a coding agent runner.
 
 ### 6.2 Canvas MCP Server (6 Focused Tools)
 
@@ -264,14 +271,14 @@ Hosted in-process inside Electron Main on `127.0.0.1:<random-port>` using `@mode
 
 | Tool | Parameters | Behavior & Return Value |
 |---|---|---|
-| `canvas_inspect` | `scope: "viewport" \| "full" \| "region"`, `region?: { x, y, width, height }` | Captures the requested world area as PNG (≤1600px) and returns the image block + JSON layout manifest (viewport rect, occupied bounding box, tutor object list). |
-| `canvas_insert_math` | `latex: string`, `label?: string`, `placement?: Placement`, `scale?: number` | Renders LaTeX → standalone vector SVG via `mathjax-full` (using theme-appropriate ink color), validates syntax, inserts as a high-DPI Excalidraw image element with `customData`. Returns `{ objectId, bounds }`. |
-| `canvas_insert_svg` | `svg: string`, `label: string`, `width?: number`, `placement?: Placement` | Sanitizes SVG strictly (strips `<script>`, `on*` handlers, `<foreignObject>`, external `href`/`url()`), enforces explicit `viewBox`, inserts onto Excalidraw at crisp resolution. Ideal for circuits, Bode/function plots, free-body diagrams, waveforms. Returns `{ objectId, bounds }`. |
-| `canvas_insert_elements` | `elements: ElementSkeleton[]`, `label?: string`, `placement?: Placement` | Converts a strict subset of skeletons (`rectangle`, `ellipse`, `diamond`, `arrow`, `line`, `text`) via `convertToExcalidrawElements` into real editable Excalidraw shapes. Great for block diagrams, labeled arrows, and annotations. Returns `{ objectId, elementIds, bounds }`. |
-| `canvas_highlight` | `target: { x, y, width, height }`, `style?: "box" \| "underline" \| "circle"`, `color?: "blue" \| "amber" \| "rose" \| "green"`, `label?: string` | Places a non-destructive translucent callout shape around a specific derivation step or circuit node so the tutor can refer visually ("look inside the blue box"). Returns `{ objectId, bounds }`. |
+| `canvas_inspect` | `scope: "viewport" \| "full" \| "region"`, `region?: { x, y, width, height }` | Captures the requested world area as PNG and returns the image block + layout header (viewport, tutor objects, pixel-to-board mapping). |
+| `canvas_insert_math` | `latex: string`, `label?: string`, `placement?: Placement`, `scale?: number` | Renders LaTeX → standalone vector SVG via `mathjax-full` in a worker that can be stopped, validates syntax, inserts as a crisp Excalidraw image element. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
+| `canvas_insert_svg` | `svg: string`, `label: string`, `width?: number`, `placement?: Placement` | Rebuilds the SVG from an allowlist of tags and attributes, requires a `viewBox` (or explicit pixel width and height), maps every color to ink or amber, and drops background rectangles. Ideal for circuits, Bode/function plots, free-body diagrams, waveforms. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
+| `canvas_insert_elements` | `elements: ElementSkeleton[]`, `label?: string`, `placement?: Placement` | Converts a strict subset of skeletons (`rectangle`, `ellipse`, `diamond`, `arrow`, `line`, `text`, in `ink` or `mark`) into real editable Excalidraw shapes, grouped. Great for block diagrams, labeled arrows, and annotations. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
+| `canvas_highlight` | `target: { x, y, width, height }`, `style?: "circle" \| "underline" \| "box"`, `label?: string` | Draws a hand-drawn amber loop, underline, or box around an exact term, removing highlights from earlier turns. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
 | `canvas_remove` | `objectId: string` | Removes a previously placed **tutor-authored** object by `objectId`. Rejects any attempt to remove student elements. |
 
-**Validation & Self-Healing:** If Neon passes malformed LaTeX or invalid SVG (missing `viewBox`, syntax error), the MCP tool returns a crisp `isError: true` message explaining the exact parse issue—allowing Neon to correct and retry cleanly within the same turn without putting broken artifacts on the student's board.
+**Validation & Self-Healing:** If Neon passes malformed LaTeX or invalid SVG (no size, syntax error, unsupported element), the MCP tool returns a crisp `isError: true` message explaining the exact issue—allowing Neon to correct and retry within the same turn without putting broken artifacts on the student's board.
 
 ---
 
@@ -281,42 +288,48 @@ Inkshell preserves the rigor of the user's `socratic-tutor` skill while adapting
 
 ### 7.1 Session Modes
 
-Two lightweight modes selectable per session (default: **Socratic**):
-- **Socratic Tutor (default):** Applies the user's `socratic-tutor` workflow—diagnostic placement (3–5 probing questions), ASCII/markdown skill map (levels 0–5), one question at a time, strict mastery progression, devil's-advocate checks, spaced review, and user commands (`show progress`, `harder`, `easier`, `just tell me`).
-- **Study Partner:** Direct collaborative problem-solving mode (still nudging the student first, without forcing a multi-question diagnostic upfront) for quick homework or ad-hoc circuit derivations.
+Two lightweight modes, chosen in the `Tutor` menu (default: **Socratic**):
+- **Socratic Tutor (default):** Applies the user's `socratic-tutor` workflow—a short diagnostic before teaching a topic, a private skill map (levels 0–5), one question at a time, mastery checks, occasional devil's-advocate challenges, spaced review, and user commands (`show progress`, `harder`, `easier`, `just tell me`). The map is never shown; `show progress` gets a one- or two-sentence summary.
+- **Study Partner:** Works alongside the student without a diagnostic or mastery tracking, nudging once before giving a step, for quick homework or ad-hoc derivations.
 
 ### 7.2 Spatial Teaching Rules (Appended System Prompt)
 
 Concise instructions appended via `_meta.antigravity.systemPrompt.append`:
 
-1. **Separate dialogue from paper:** Put Socratic questions, hints, and conversational responses in chat. Put reference circuits, problem equations, axes/plots, and visual callouts on the canvas. Never paste paragraphs of prose onto the whiteboard.
-2. **Leave room to think:** When inserting a problem diagram or starting equation, use `placement: "below_work"` (or `"center_viewport"` on a blank page) and leave open space beneath it for the student's handwriting.
-3. **Point, don't overwrite:** When spotting an algebraic slip or sign error in handwriting, use `canvas_highlight` around the exact term and ask a question about it—never silently rewrite the student's work.
-4. **Be honest about handwriting ambiguity:** If a handwritten symbol could be `s` vs `5` or `v` vs `ν`, ask briefly rather than assuming.
-5. **High-craft technical SVGs:** For EE circuits and physics diagrams, draw clean, uncluttered SVGs with an explicit `viewBox`, consistent `2px` strokes, standard IEEE circuit symbols, generous padding, and legible `14–16px` labels. Prefer dark/neutral ink (`currentColor` or high-contrast ink matching the active canvas theme provided in `[Canvas Context]`).
+1. **Separate dialogue from paper:** Board actions first, then one reply of 2–5 sentences with at most one question. Equations and figures go on the board; prose never does.
+2. **Leave room to think:** Draw the setup, blank axes, or half a figure for the student's pen to finish, with open space below.
+3. **Point, don't overwrite:** For a slip, one amber `canvas_highlight` around the exact term and a short question—never rewrite the student's work.
+4. **Be honest about ambiguity:** Ask briefly when a handwritten symbol is unclear, or when speech and ink disagree. Expect dictation homophones ("src" for $sRC$).
+5. **High-craft technical SVGs:** Explicit `viewBox`, `2px` ink strokes, standard IEEE symbols, `14–16px` labels, generous padding, at most one amber focus.
+6. **Honest about tools:** If a drawing fails, retry once or continue in words, without claiming it worked.
 
 ---
 
 ## 8. Data Model & Local Persistence
 
-No database or native binaries needed in v1. Each study notebook is a clean, inspectable folder under `~/Library/Application Support/Inkshell/sessions/<uuid>/`:
+No database or native binaries needed in v1. Each notebook is a clean, inspectable folder:
 
 ```text
 ~/Library/Application Support/Inkshell/
-├── settings.json                      # Theme override, default model/effort, grid toggle
+├── settings.json                      # Theme, cursor, card place, last notebook, mode, model, thinking level, window bounds
 ├── agent-cwd/                         # Empty isolated working directory for `agy acp`
+├── tutor-profile/                     # The tutor's private `agy` profile and conversations
+├── removed/                           # Deleted notebooks, kept for undo, moved to the Trash on quit
 └── sessions/
-    └── <session-uuid>/
-        ├── meta.json                  # Title, timestamps, acpSessionId, mode, model, viewport
+    └── <notebook-uuid>/
+        ├── meta.json                  # Title, timestamps, preview, acpSessionId, scroll position
         ├── scene.excalidraw           # Standard Excalidraw v2 JSON + binary files map
-        └── messages.json              # Local UI transcript + canvas action chips
+        ├── messages.json              # The conversation
+        └── seen.json                  # What the tutor has already seen of the board
 ```
+
+Notebooks are titled from the student's first words until renamed.
 
 ### Persistence Guarantees
 
-- **Atomic writes:** Every save writes to `<file>.tmp` and renames atomically (`fs.rename`) so a crash or power loss can never corrupt a notebook.
-- **Debounced auto-save:** Canvas edits debounce at `1.5s` (never during an active pointer stroke); chat turns flush immediately on completion; `before-quit` flushes any dirty state synchronously.
-- **Zero lock-in:** `scene.excalidraw` is a genuine standard Excalidraw file—`File → Export .excalidraw` or `File → Export PNG` works natively out of the box.
+- **Atomic writes:** Every save writes and syncs a temporary file, then renames it, so a crash or power loss can never corrupt a notebook. A damaged file is recovered, and a copy of the original is kept.
+- **Debounced auto-save:** Board edits save after `1.5s` (never during an active stroke); the student's message is written on send and the tutor's when it ends, as far as it got if stopped; closing or quitting waits for everything to be saved, or for the student to give it up.
+- **Zero lock-in:** `scene.excalidraw` is a genuine standard Excalidraw file—`File → Export Drawing…` and `File → Export Image…` work out of the box.
 
 ---
 
@@ -324,12 +337,17 @@ No database or native binaries needed in v1. Each study notebook is a clean, ins
 
 | Risk / Edge Case | Handling in v1 |
 |---|---|
-| **`agy` missing or signed out** | Startup preflight checks `agy --version` and ACP auth status; displays a calm native setup card with exact remediation (`agy acp --login`) and live re-check. |
-| **ACP subprocess crash** | Main process detects unexpected exit, restarts `agy acp --stdio`, and transparently calls `session/resume` on the next turn. Canvas ink is never affected. |
-| **Stale/dangling MCP port** | Ephemeral `127.0.0.1` port bound at launch with cryptographically random 32-byte Bearer token; server closes cleanly on app quit. |
-| **SVG XSS / malformed markup** | Strict allowlist sanitizer strips `<script>`, event attributes, `<foreignObject>`, and remote resource references; rendered as a rasterized/data-URL image inside Excalidraw (never injected into live React DOM). |
-| **Drawing stutter during AI turns** | Zero synchronous work on pointer events; PNG export runs asynchronously only on Send / `canvas_inspect`; streaming tutor Markdown renders in an isolated memoized subtree so Excalidraw never re-renders on text deltas. |
-| **Performance targets** | Cold launch to writable pen canvas `< 1.5s`; zero dropped pen strokes while tutor streams; snapshot export `< 150ms` for typical derivations. |
+| **`agy` missing or signed out** | Startup preflight finds `agy` and opens a session; the tutor card explains what is wrong, signs in from the app, and checks again when sign-in finishes or the window returns. |
+| **ACP subprocess crash** | Main process detects the exit, restarts `agy`, and resumes the session once within the same turn. Canvas ink is never affected. |
+| **Stale/dangling MCP port** | Ephemeral `127.0.0.1` port with a random 32-byte Bearer token per session; requests with an origin or the wrong host are refused; server closes cleanly on quit. |
+| **Late or misrouted drawing** | A drawing reaches only its own notebook's board, and none after the turn ends or is stopped. |
+| **SVG XSS / malformed markup** | The SVG is rebuilt from an allowlist (no scripts, event attributes, `<foreignObject>`, or remote references) and rendered as an image inside Excalidraw, never injected into the live DOM. |
+| **Runaway LaTeX** | MathJax runs in a worker with a memory limit and a 5-second timeout. |
+| **Failed turn** | One plain sentence in the card; the student's words are kept for Try again, and saved once accepted. |
+| **Board can't be saved** | The card says so with Try again, and closing asks before giving up unsaved work. |
+| **Dropped files** | Refused, so nothing replaces the student's board. |
+| **Drawing stutter during AI turns** | Zero synchronous work on pointer events; the board crosses between processes as text; streaming text renders apart from Excalidraw. |
+| **Performance targets** | Writable pen canvas right after launch; zero dropped pen strokes while the tutor streams; smooth card motion (measured ~120 fps with a normal conversation), and long ones stay fast because only the last messages are laid out. |
 
 ---
 
@@ -456,23 +474,29 @@ inkshell/
 
 ## 11. Implementation Plan (3 Focused Milestones)
 
-### Milestone 1 — The Polished macOS Canvas Shell
+*All three milestones are built. The notes say where the result differs from the original plan.*
+
+### Milestone 1 — The Polished macOS Canvas Shell ✓
 *Goal: An app you genuinely love opening and writing math in, even before connecting AI.*
-- Scaffold `electron-vite` + React 19 + TypeScript + Tailwind + `@excalidraw/excalidraw`.
+- Scaffold `electron-vite` + React 18 + TypeScript + plain CSS tokens + `@excalidraw/excalidraw`.
 - Configure native macOS window (`hiddenInset`, traffic light alignment, native menu bar, Light/Dark system sync).
-- Strip Excalidraw web chrome, craft the minimal floating tool pill, Warm Paper / Graphite Slate palettes, subtle dot-grid toggle, Freedraw defaults, calibrated `Cmd+0` zoom, and auto-quiet HUD on `pointerdown`.
-- Implement atomic local session store + clean slide-over `SessionDrawer` (new, switch, rename, delete, export `.excalidraw`).
+- Strip Excalidraw web chrome; build the persistent top row (title, tools, settings), the pen menu, Warm Paper / Graphite palettes, the dot grid, Freedraw defaults, the fixed writing scale, and the pen's side-button eraser and line straightening.
+- Implement the atomic local notebook store, the notebook menu (new, open, rename, delete, undo delete), and `File → Export`.
 
-### Milestone 2 — Antigravity Socratic Tutor & Wispr Flow Loop
+### Milestone 2 — Antigravity Socratic Tutor & Wispr Flow Loop ✓
 *Goal: Seamless voice + handwriting tutoring with Gemini 4 Neon.*
-- Build the `agy acp --stdio` client in Main (initialize, auth preflight, `session/new`, `session/resume`, streaming notifications, permission gate, model/effort config switching).
-- Build the collapsible frosted-glass `TutorPanel` with crisp streaming Markdown + KaTeX rendering and `Socratic` / `Study Partner` mode selector.
-- Build the Wispr Flow–first `Composer` (text inserted anywhere in the window lands in it, typed or dictated; auto-dirty canvas attachment pill).
-- Implement `snapshot.ts` (viewport/selection PNG export + spatial context header attached automatically on Send).
+- Build the `agy acp --stdio` client in Main (initialize, auth preflight and sign-in, `session/new`, `session/resume`, streaming notifications, permission gate, model/thinking-level switching, crash recovery).
+- Build the movable tutor card with streaming Markdown + KaTeX, the activity line, and the expanded conversation (instead of the planned side panel).
+- Build the Wispr Flow–first reply box (text inserted anywhere in the window lands in it; dictated words send themselves after a pause).
+- Implement the context pipeline: what changed since the tutor last looked, with pictures of only those parts (instead of the planned attachment pill).
 
-### Milestone 3 — Bidirectional Shared Canvas (MCP) & Final Craft Pass
+### Milestone 3 — Bidirectional Shared Canvas (MCP) & Final Craft Pass ✓
 *Goal: Neon visibly teaches on the paper beside you.*
-- Spin up the authenticated `127.0.0.1` Streamable HTTP MCP server and register it in ACP `session/new`.
-- Implement all 6 `canvas_*` tools (`inspect`, `insert_math`, `insert_svg`, `insert_elements`, `highlight`, `remove`), MathJax SVG rendering, strict SVG sanitization, collision-free smart placement, and `CaptureUpdateAction.IMMEDIATELY` undoable batches.
-- Wire inline canvas action chips (`Jump` / `Undo`) and subtle `600ms` arrival highlight pulse.
-- Final polish pass: keyboard shortcut audit, pen latency check while streaming, dark/light contrast verification for generated SVGs & math, and crash-recovery testing.
+- Spin up the authenticated `127.0.0.1` Streamable HTTP MCP server and register it per session in ACP.
+- Implement all 6 `canvas_*` tools, MathJax SVG rendering, strict SVG sanitization, in-view collision-free placement, and one-undo-step drawings with a short arrival fade.
+- Final polish pass: pointer behavior per tool, typing after erasing, dark/light contrast for generated SVGs & math, crash recovery, and end-to-end tests against a stand-in `agy`.
+
+### Still to verify by hand
+- Pen hover, side button, and double-tap behavior on the physical tablet.
+- Wispr Flow dictation with the send countdown.
+- Moving the window by dragging the top row.

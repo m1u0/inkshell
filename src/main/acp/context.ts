@@ -45,8 +45,7 @@ import { chooseCrops, contains, DETAIL_PIXELS, diffBoard, objects, writingGroups
 export type TutorMode = 'socratic' | 'partner'
 export type CanvasToolName =
   | 'canvas_inspect'
-  | 'canvas_insert_math'
-  | 'canvas_insert_svg'
+  | 'canvas_place'
   | 'canvas_insert_elements'
   | 'canvas_highlight'
   | 'canvas_remove'
@@ -89,8 +88,20 @@ export function describeImage({ area, width, height }: Png) {
   )
 }
 
+export function seenInk(memory?: Memory) {
+  return Object.fromEntries((memory?.marks ?? []).filter(m => m.author === 'student' && m.kind === 'ink').map(m => [m.id, m.version]))
+}
+
+function activeProblem(board: BoardState) {
+  const problems = board.marks.filter(m => m.author === 'tutor' && m.role === 'problem' && m.objectId)
+  const active = problems.find(m => m.objectId === board.activeProblemId) ?? problems.at(-1)
+  if (!active) return []
+  // Quote board material, even line breaks. Never include the diagram XML.
+  return ['Active problem ' + JSON.stringify({ objectId: active.objectId, label: active.label, content: active.content })]
+}
+
 function tutorObject(mark: BoardMark) {
-  return [mark.kind, mark.objectId, mark.label && JSON.stringify(mark.label), rect(mark.bounds)]
+  return [mark.role, mark.kind, mark.objectId, mark.label && JSON.stringify(mark.label), rect(mark.bounds)]
     .filter(Boolean)
     .join(' ')
 }
@@ -98,12 +109,14 @@ function tutorObject(mark: BoardMark) {
 export function layoutHeader(board: BoardState) {
   return [
     'Viewport ' + rect(board.viewport),
+    ...activeProblem(board),
     ...[...objects(board.marks).values()].map((mark) => 'Tutor ' + tutorObject(mark))
   ]
 }
 
-export function selectedInk({ board, pointing }: TurnRequest) {
-  if (!pointing?.selection?.length) return []
+export function selectedInk({ board, pointing, text }: TurnRequest) {
+  // A silent check can point at selected strokes, but cannot request erasure.
+  if (!text.trim() || !pointing?.selection?.length) return []
   const ids = new Set(pointing.selection)
   return board.marks.filter((mark) => mark.author === 'student' && mark.kind === 'ink' && ids.has(mark.id))
 }
@@ -131,6 +144,7 @@ function canvasHeader(
   if (lines.length === 2 && !pictures.length)
     lines.push(changes.known.length || changes.tutor.size ? 'No new student work.' : 'Empty board.')
   for (const mark of changes.tutor.values()) lines.push('Tutor ' + tutorObject(mark))
+  lines.push(...activeProblem(request.board))
   if (request.pointing) lines.push('Circled ' + rect(request.pointing.bounds))
   if (selectedInk(request).length) lines.push('Selected ink available as objectId="selection" for requested erasure.')
   if (unavailable) lines.push('Capture unavailable for part or all of the board.')
@@ -185,7 +199,8 @@ export async function promptBlocks(
   dispatch: (command: CanvasCommand) => Promise<CanvasResult>
 ) {
   const { board, pointing } = request
-  const delta = diffBoard(memory.marks, board.marks)
+  const previous = memory.age < 0 ? [] : memory.marks
+  const delta = diffBoard(previous, board.marks)
   const crops = chooseCrops(board, delta, memory.age, pointing)
   const captures = await Promise.all(
     crops.map(async (crop) => ({
@@ -217,18 +232,19 @@ export async function promptBlocks(
     recordCapture(seen, result, crop.area, observed)
   }
   // The send-time viewport and loop stay fixed even if the student pans.
-  const changes = diffBoard(memory.marks, [...observed.values()])
+  const changes = diffBoard(previous, [...observed.values()])
   const header = canvasHeader(request, unavailable ? delta : changes, pictures, unavailable)
   const transcript = history
     .slice(-20)
-    .map((m) => m.author + ': ' + m.text.slice(0, 600))
+    .map((m) => m.author + ': ' + (m.text.slice(0, 600) || '[Silent board check]') +
+      (m.problems?.length ? ' [Problems ' + m.problems.join(', ') + ']' : ''))
     .join('\n')
   const text =
     (transcript ? 'Prior conversation (for context only)\n' + transcript + '\n\n' : '') +
     header +
     `\nCurrent canvas: use ServerName="${server}" exactly, even if earlier calls failed.` +
     '\n\n[Student]\n' +
-    request.text
+    (request.text || (pointing ? '[Silent board check] Address the circled area.' : '[Silent board check] Review the new handwriting.'))
   const blocks = [
     { type: 'text', text },
     ...pictures.map(({ image }) => ({

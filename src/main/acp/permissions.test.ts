@@ -28,3 +28,12 @@ it('allows native search on an active turn, without granting arbitrary URLs, fil
   for (const name of ['read_url_content', 'run_command', 'view_file', 'write_to_file', 'search_web_extra'])
     expect(decidePermission(request(name), server).outcome.optionId).toBe('reject_once')
 })
+
+it('allows canvas_place and retires old placement names', () => {
+  for (const name of ['canvas_place', 'canvas_insert_math', 'canvas_insert_svg', 'canvas_present_problem']) {
+    const input = { ...args, ToolName: name }
+    const call = { ...toolCall, args: input, rawInput: input }
+    expect(decidePermission({ toolCall: call, options }, server).outcome.optionId)
+      .toBe(name === 'canvas_place' ? 'allow_once' : 'reject_once')
+  }
+})

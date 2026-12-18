@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { CanvasCommand, CanvasResult, Message, Notebook, TurnRequest, TutorEvent } from '../shared/types'
-import type { Memory } from './acp/context'
+import { seenInk, type Memory } from './acp/context'
 import { TurnActivity } from './acp/activity'
 import { AcpClient, tutorError } from './acp/client'
 import type { Sessions } from './storage/sessions'
@@ -75,6 +75,7 @@ export class Turns {
     const { signal } = active.controller
     const { mode, model, effort } = this.store.settings.value
     let memory: Memory | undefined
+    const problems = new Set<string>()
     try {
       try {
         const reply = await this.client.run({
@@ -86,8 +87,13 @@ export class Turns {
           signal,
           activity: active.activity,
           persist: (id) => this.store.setSession(notebookId, id),
-          dispatch: (command, call) =>
-            this.canvas(notebookId, turnId, command, call ? AbortSignal.any([signal, call]) : signal),
+          dispatch: async (command, call) => {
+            const result = await this.canvas(notebookId, turnId, command, call ? AbortSignal.any([signal, call]) : signal)
+            if (result.ok && result.type === 'placed' && command.type === 'place' && command.role === 'problem')
+              problems.add(result.objectId)
+            if (result.ok && result.type === 'removed') problems.delete(result.objectId)
+            return result
+          },
           text: (text) => {
             active.text = text
             this.emit({ ...ids, type: 'text', text })
@@ -99,9 +105,10 @@ export class Turns {
         if (!signal.aborted) throw error
       }
       const message: Message = { id: randomUUID(), author: 'tutor', text: active.text, createdAt: Date.now() }
+      if (problems.size) message.problems = [...problems]
       if (message.text) await this.store.append(notebookId, message, signal.aborted ? undefined : memory)
       if (signal.aborted) this.emit({ ...ids, type: 'cancelled', message: message.text ? message : null })
-      else this.emit({ ...ids, type: 'done', message })
+      else this.emit({ ...ids, type: 'done', message, seenInk: seenInk(memory) })
     } catch (error) {
       this.emit({ ...ids, type: 'error', error: tutorError(error).kind })
     }

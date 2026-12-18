@@ -26,6 +26,9 @@ export const pngSchema = z.object({
   area: rectSchema
 })
 
+export const roleSchema = z.enum(['problem', 'note', 'figure'])
+export const contentSchema = z.string().trim().min(1).max(8000)
+
 /**
  * One thing on the board. Strokes are single marks; a tutor drawing made of several elements
  * appears once per element, sharing an objectId.
@@ -36,7 +39,7 @@ export const boardMarkSchema = z.object({
   /** Goes up whenever the mark changes. */
   version: z.number().int(),
   author: z.enum(['student', 'tutor']),
-  kind: z.enum(['ink', 'math', 'svg', 'elements', 'highlight', 'other']),
+  kind: z.enum(['ink', 'math', 'svg', 'content', 'elements', 'highlight', 'other']),
   bounds: rectSchema,
   /** When it was drawn or last changed, in ms since 1970. */
   changedAt: finite,
@@ -44,13 +47,17 @@ export const boardMarkSchema = z.object({
   color: z.enum(['ink', 'blue', 'red']).nullable(),
   /** Set on tutor marks. */
   objectId: z.string().nullable(),
-  label: z.string().nullable()
+  label: z.string().nullable(),
+  role: roleSchema.optional(),
+  /** Only a problem needs its exact wording in the next prompt. */
+  content: contentSchema.optional()
 })
 
 /** Everything on the board right now, as facts rather than pixels. Main decides what the tutor needs to see of it. */
 export const boardStateSchema = z.object({
   /** The part of the board the student can see. */
   viewport: rectSchema,
+  activeProblemId: z.string().optional(),
   marks: z.array(boardMarkSchema)
 })
 
@@ -68,10 +75,11 @@ export const turnRequestSchema = z.object({
   /** Made by the renderer. Also the id of the student's message; sending it again is a retry, not a new message. */
   turnId: z.uuid(),
   notebookId: notebookIdSchema,
-  text: z.string().trim().min(1).max(200_000),
+  text: z.string().trim().max(200_000),
   board: boardStateSchema,
   pointing: pointingSchema.nullable()
-})
+}).refine(({ text, board, pointing }) => !!text || !!pointing || board.marks.some(m => m.author === 'student' && m.kind === 'ink'),
+  'A silent turn needs handwriting or a pointing loop')
 
 /** The contents of a standard .excalidraw file. Elements stay opaque to main. */
 export const sceneSchema = z.object({
@@ -89,7 +97,7 @@ export const previewSchema = z.object({
   path: z.string().max(200_000)
 })
 
-export const scrollSchema = z.object({ x: finite, y: finite, zoom: finite.min(0.25).max(4).optional() })
+export const scrollSchema = z.object({ x: finite, y: finite, zoom: finite.min(0.25).max(4).optional(), activeProblemId: z.string().optional() })
 
 export const saveNotebookSchema = z.object({
   notebookId: notebookIdSchema,
@@ -147,6 +155,15 @@ export const elementSkeletonSchema = z.discriminatedUnion('type', [
   })
 ])
 
+const vectorSchema = z.object({ svg: z.string(), width: finite.positive(), height: finite.positive() })
+
+/** A small typesetting vocabulary. Only the worker produces formula markup. */
+export const runSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string(), bold: z.boolean(), italic: z.boolean(), code: z.boolean(), heading: z.boolean() }),
+  vectorSchema.extend({ type: z.literal('math'), display: z.boolean(), baseline: finite }),
+  z.object({ type: z.literal('break'), gap: finite.nonnegative() })
+])
+
 /** Work main asks the renderer to do on the live board, usually on behalf of a tutor tool call. */
 export const canvasCommandSchema = z.discriminatedUnion('type', [
   z.object({
@@ -161,17 +178,15 @@ export const canvasCommandSchema = z.discriminatedUnion('type', [
     loop: z.array(pointSchema).optional()
   }),
   z.object({
-    type: z.literal('insert-svg'),
+    type: z.literal('place'),
     objectId: z.string(),
-    kind: z.enum(['math', 'svg']),
-    /** Sanitized, standalone SVG with a viewBox and explicit colors (never currentColor). */
-    svg: z.string(),
-    /** Natural size on the board. */
-    width: finite.positive(),
-    height: finite.positive(),
+    kind: z.enum(['math', 'svg', 'content']),
+    role: roleSchema,
+    content: contentSchema.optional(),
+    runs: z.array(runSchema),
+    figure: vectorSchema.optional(),
+    width: finite.positive().max(4000).optional(),
     label: z.string().nullable(),
-    /** The LaTeX or SVG the tutor wrote. */
-    source: z.string(),
     placement: placementSchema
   }),
   z.object({

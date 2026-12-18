@@ -5,6 +5,7 @@ import { bottom, contains, grow, overlaps, right, union } from './geometry'
 const PADDING = 28
 const STEP = 40
 const BELOW = 48
+export const WRITING_ROOM = 300
 const BESIDE = 64
 /** How much a drawing may shrink to stay in view. */
 const SCALES = [1, 0.85, 0.7]
@@ -30,7 +31,7 @@ type Size = { width: number; height: number }
  * Finds where a drawing goes. It stays in view whenever there is room, because the board never
  * pans by itself. Only a full page sends it below the work.
  */
-export function findSpot(size: Size, placement: Placement, room: Room): Spot {
+export function findSpot(size: Size, placement: Placement, room: Room, problem = false): Spot {
   const view = grow(room.view, -PADDING / 2)
   const inView = room.marks.filter((m) => overlaps(m, room.view))
   const work = union(inView)
@@ -38,15 +39,21 @@ export function findSpot(size: Size, placement: Placement, room: Room): Spot {
   if (room.card) obstacles.unshift(grow(room.card, PADDING / 2))
   const clear = (r: Rect): boolean => !obstacles.some((m) => overlaps(m, r))
 
-  for (const scale of SCALES) {
-    const fit = { width: size.width * scale, height: size.height * scale }
+  // A problem starts a column of handwriting. Never shrink its type to fill a gap.
+  for (const scale of problem ? [1] : SCALES) {
+    const fit = { width: size.width * scale, height: size.height * scale + (problem ? WRITING_ROOM : 0) }
     const wish = wishFor(placement, fit, room.view, work)
+    if (problem && !work && placement === 'below_work') wish.y = view.y + PADDING
     const found = sweep(wish, fit, placement === 'right_of_work' ? 'right' : 'down', (r) => contains(view, r), clear) ?? nearest(wish, fit, view, clear)
     if (found) return { ...found, scale }
   }
 
   const all = union(room.marks)
-  return { x: work?.x ?? room.view.x, y: (all ? bottom(all) : room.view.y) + BELOW, scale: 1 }
+  const start = all ? bottom(all) : room.view.y
+  const x = work?.x ?? view.x
+  let y = (problem ? Math.max(room.view.y, start) : start) + BELOW
+  if (problem && room.card && overlaps({ ...size, x, y }, room.card)) y = bottom(room.card) + PADDING
+  return { x, y, scale: 1 }
 }
 
 function wishFor(placement: Placement, size: Size, view: Rect, work: Rect | null): { x: number; y: number } {

@@ -46,7 +46,7 @@ export function useNotebooks(leave: () => Promise<void>): Notebooks {
         else if (event.type === 'text') next = { ...next, activeTurn: { ...next.activeTurn, text: event.text } }
         else {
           const messages = event.type !== 'error' && event.message ? [...next.messages, event.message] : next.messages
-          next = { ...next, activeTurn: null, messages }
+          next = { ...next, activeTurn: null, messages, ...(event.type === 'done' && { seenInk: event.seenInk }) }
         }
       })
       try {

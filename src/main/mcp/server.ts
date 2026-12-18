@@ -7,7 +7,7 @@ import { registerTools, type Dispatch } from './tools'
 
 type ObserveCall = (name: unknown, args: unknown) => (() => void) | undefined
 
-export async function startServer(renderMath: FormulaWorker['render']) {
+export async function startServer(renderContent: FormulaWorker['render']) {
   // agy keeps MCP names even after session/close and renames a server
   // if its bearer changes. Give each new route an unused name up front.
   let nextRoute = 1
@@ -43,7 +43,7 @@ export async function startServer(renderMath: FormulaWorker['render']) {
           call.signal.throwIfAborted()
           return dispatch(command, call.signal)
         },
-        renderMath
+        renderContent
       )
       await server.connect(transport)
       // Observe tools/call as soon as the authenticated JSON is parsed,

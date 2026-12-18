@@ -6,7 +6,7 @@ import '@excalidraw/excalidraw/index.css'
 import type { Notebook } from '../../shared/types'
 import { amount } from '../styles/tokens'
 import { DarkInk } from './DarkInk'
-import { marksOf, strokePoints } from './elements'
+import { boxOf, marksOf, strokePoints } from './elements'
 import { type Cursor, useCursors } from './cursors'
 import { type HistoryState, redo, undo, watchHistory } from './history'
 import { boardColor, type PenColor, strokeWidth, type PenWidth } from './ink'
@@ -20,6 +20,7 @@ export type Tool = 'pen' | 'select' | 'eraser' | 'pan'
 /** What the rest of the app can ask of the live board. */
 export interface Board {
   api: ExcalidrawImperativeAPI
+  activeProblemId?: string
   /** What was read from disk, to tell whether anything has changed since. */
   opened: readonly ExcalidrawElement[]
   undo(): void
@@ -112,7 +113,10 @@ export function Whiteboard(props: Props) {
 
     const asLoop = (stroke: ExcalidrawFreeDrawElement): Loop | null => {
       const path = strokePoints(stroke)
-      return isLoop(path, marksOf(api.getSceneElements().filter((other) => other.id !== stroke.id)), api.getAppState().zoom.value) ? { path } : null
+      const { x, y, width, height } = boxOf(stroke)
+      const others = api.getSceneElements().filter(other => other.id !== stroke.id)
+      const marks = marksOf(others, [x + width / 2, y + height / 2])
+      return isLoop(path, marks, api.getAppState().zoom.value) ? { path } : null
     }
     const loops = new Set<string>()
     const clearLoops = () =>
@@ -164,6 +168,7 @@ export function Whiteboard(props: Props) {
     const board: Board = {
       api,
       opened,
+      activeProblemId: notebook.scroll.activeProblemId,
       undo: () => undo(element),
       redo: () => {
         redo(element)

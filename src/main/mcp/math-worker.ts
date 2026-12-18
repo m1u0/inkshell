@@ -1,9 +1,9 @@
 /// <reference types="electron-vite/node" />
 import type { Worker } from 'node:worker_threads'
 import createWorker from './math?nodeWorker'
-import type { renderMath } from './math'
+import type { renderContent } from './math'
 
-type Formula = ReturnType<typeof renderMath>
+type Formula = ReturnType<typeof renderContent>
 
 // One warm worker amortizes loading MathJax. Serialize jobs so a pathological
 // expression can be terminated without losing work from another notebook.
@@ -11,8 +11,8 @@ export class FormulaWorker {
   private worker?: Worker
   private tail = Promise.resolve()
 
-  render = (latex: string, scale?: number) => {
-    const job = this.tail.then(() => this.convert(latex, scale))
+  render = (content: string) => {
+    const job = this.tail.then(() => this.convert(content))
     this.tail = job.then(
       () => {},
       () => {}
@@ -20,7 +20,7 @@ export class FormulaWorker {
     return job
   }
 
-  private convert(latex: string, scale?: number) {
+  private convert(content: string) {
     const worker = (this.worker ??= createWorker({ resourceLimits: { maxOldGenerationSizeMb: 160 } }))
     return new Promise<Formula>((resolve, reject) => {
       const cleanup = () => {
@@ -34,9 +34,9 @@ export class FormulaWorker {
         this.close()
         reject(error)
       }
-      const exited = () => failed(new Error('Equation rendering stopped'))
+      const exited = () => failed(new Error('Board rendering stopped'))
       const timeout = setTimeout(
-        () => failed(new Error('Simplify this equation. Rendering timed out.')),
+        () => failed(new Error('Simplify this content. Rendering timed out.')),
         5000
       )
       const complete = (result: { value: Formula } | { error: string }) => {
@@ -47,7 +47,7 @@ export class FormulaWorker {
       worker.once('message', complete)
       worker.once('error', failed)
       worker.once('exit', exited)
-      worker.postMessage({ latex, scale })
+      worker.postMessage({ content })
     })
   }
 

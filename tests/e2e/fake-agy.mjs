@@ -35,6 +35,34 @@ async function answer(sessionId, prompt) {
   const update = (body) => send({ method: 'session/update', params: { sessionId, update: body } })
   const context = prompt.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
   const images = prompt.filter((block) => block.type === 'image').length
+  const reply = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+  if (context.endsWith('Set problem') || context.endsWith('Next problem')) {
+    const first = context.endsWith('Set problem')
+    const result = await callTool(server, 'canvas_place', {
+      role: 'problem', label: first ? 'RC discharge' : 'Second exercise',
+      content: first ? String.raw`## RC discharge
+
+A capacitor with $C = 25\,\mu\mathrm{F}$ starts at **8 V**. At $t=0$ it discharges through a resistor of $R=4\,\mathrm{k}\Omega$. Find the first time the voltage reaches $2\,\mathrm V$.
+
+$$v_C(t) = V_0 e^{-t/(RC)}$$` : 'Find the roots of $x^2+5x+6=0$.',
+      svg: first ? '<svg viewBox="0 0 340 142"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M72 66V24H130l6 -9 12 18 12 -18 12 18 12 -18 12 18 6 -9H260V120H72V78M50 66H94M50 78H94"/></g><text x="22" y="78" font-family="Arial" font-size="18">C</text><text x="163" y="58" font-family="Arial" font-size="18">R</text></svg>' : undefined
+    })
+    if (result.isError) return reply('Problem failed ' + result.content[0].text)
+    return reply(first ? 'How many time constants do you expect?' : 'What factors could work?')
+  }
+  if (context.endsWith('Equation')) {
+    const result = await callTool(server, 'canvas_place', { content: String.raw`$$\frac{a^2+b^2}{2}$$` })
+    return reply(result.isError ? result.content[0].text : 'Equation ready')
+  }
+  if (context.endsWith('Which problem')) {
+    const active = /^Active problem (.+)$/m.exec(context)
+    return reply(active ? 'Now solving ' + JSON.parse(active[1]).label : 'No active problem')
+  }
+  if (context.includes('[Student]\n[Silent board check]')) {
+    const active = /^Active problem (.+)$/m.exec(context)
+    const exact = active && JSON.parse(active[1]).content?.includes('25\\,\\mu')
+    return reply(`Checked ${images} images${exact ? ' with exact givens' : ''}${/^Circled/m.test(context) ? ' and a loop' : ''}.`)
+  }
   if (context.endsWith('Erase selection')) {
     const result = await callTool(server, 'canvas_remove', { objectId: 'selection' })
     const text = result.isError ? 'Nothing erased' : 'Selection erased'
@@ -61,7 +89,7 @@ async function answer(sessionId, prompt) {
   if (wrote && server) {
     const [x, y, width, height] = wrote[1].split(',').map(Number)
     await callTool(server, 'canvas_highlight', { target: { x, y, width, height } })
-    await callTool(server, 'canvas_insert_svg', {
+    await callTool(server, 'canvas_place', {
       svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"><path d="M10 70H110M10 70V10" fill="none" stroke="#1e222b" stroke-width="2"/></svg>',
       label: 'axes',
       placement: 'below_work'

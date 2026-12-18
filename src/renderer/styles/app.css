@@ -1048,6 +1048,73 @@ header[data-inking='true'] * {
   background: var(--press);
 }
 
+/* The check occupies the trailing end of the compact card, without opening a text field. */
+.card-lane:not([data-page='true']) .tutor-card[data-check='true'] .message {
+  padding-right: calc(var(--card-pad-x) + var(--pill) + var(--gap));
+}
+
+.card-lane:not([data-page='true']) .tutor-card[data-replying='false'] .reply {
+  pointer-events: none;
+}
+
+.card-lane:not([data-page='true']) .tutor-card[data-check='true'] .reply {
+  opacity: 1;
+  top: var(--send-inset);
+  right: var(--send-inset);
+  bottom: auto;
+  padding: 0;
+  justify-content: flex-end;
+}
+
+.card-lane:not([data-page='true']) .tutor-card[data-check='true'] textarea {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.send.check {
+  display: grid;
+  place-items: center;
+  width: var(--pill);
+  height: var(--pill);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.tutor-card[data-inking='false'][data-hidden='false'] .send.check {
+  pointer-events: auto;
+}
+
+.problem-link {
+  display: none;
+  max-width: 100%;
+  gap: var(--gap);
+  align-items: center;
+  padding: 0 var(--link-pad);
+  min-height: var(--send);
+  margin-bottom: var(--gap);
+  border-radius: var(--pill);
+  color: var(--quiet);
+  background: var(--hover);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.problem-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-lane[data-page='true'] .problem-link.history,
+.card-lane:not([data-page='true']) .problem-link.current {
+  display: flex;
+}
+
+.problem-link:hover,
+.send.check:hover {
+  background: var(--press);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

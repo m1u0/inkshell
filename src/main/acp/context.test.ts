@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { BoardMark, CanvasCommand, TurnRequest } from '../../shared/types'
 import { chooseCrops, contains, diffBoard, writingGroups } from './vision'
-import { promptBlocks, type Memory } from './context'
+import { promptBlocks, selectedInk, type Memory } from './context'
 
 const server = 'inkshell-canvas-2'
 const viewport = { x: -100, y: -20, width: 1200, height: 800 }
@@ -279,4 +279,40 @@ it('does not retry a single long stroke forever or mark the adjacent fine ink se
   })
   expect(result.seen.has('long')).toBe(true)
   expect(result.seen.has('fine')).toBe(false)
+})
+
+it('pins one live problem verbatim across recovery, even when it is offscreen or older than the transcript', async () => {
+  const content = 'A'.repeat(650) + '\n$R = 4\\,\\mathrm{k}\\Omega$'
+  const problem: BoardMark = { ...mark('first', 100, 9000), author: 'tutor', role: 'problem', kind: 'content', objectId: 'p1', content }
+  const other: BoardMark = { ...problem, id: 'second', objectId: 'p2', content: 'Later exercise' }
+  const note: BoardMark = { ...other, id: 'note', objectId: 'n', role: 'note', content: 'Reference sheet' }
+  const history = Array.from({ length: 25 }, (_, i) => ({ author: 'student' as const, text: '', id: String(i), createdAt: i }))
+  const send = async (marks: BoardMark[]) => {
+    const board = { viewport, activeProblemId: 'p1', marks }
+    const { blocks } = await promptBlocks(server, { ...request, board }, history, { ...memory, age: -1 },
+      async () => ({ ok: false, code: 'notebook-closed', message: 'closed' }))
+    if (!blocks[0] || !('text' in blocks[0])) throw Error('Missing canvas header')
+    return blocks[0].text
+  }
+  const restored = await send([problem, other, note])
+  expect(restored).toContain(JSON.stringify(content))
+  expect(restored).not.toContain('Later exercise')
+  expect(restored).not.toContain('Reference sheet')
+  expect(restored).toContain('[Silent board check]')
+  expect(await send([other, note])).toContain('Later exercise')
+  expect(await send([note])).not.toContain('Active problem')
+})
+
+it('a silent lasso check points without granting erase permission and frames the circle neutrally', async () => {
+  const pointing: TurnRequest['pointing'] = {
+    bounds: old[0]!.bounds, selection: ['a'], path: [[1, 1], [40, 50], [2, 1]]
+  }
+  expect(selectedInk({ ...request, pointing, text: '' })).toEqual([])
+  expect(selectedInk({ ...request, pointing, text: 'Erase selection' })).toEqual([old[0]])
+  const pointed = await promptBlocks(server, { ...request, pointing, text: '' }, [], memory, async () => ({
+    ok: true, type: 'capture', board: request.board, image: { area: pointing.bounds, width: 36, height: 28, data: new Uint8Array([1]) }
+  }))
+  expect(pointed.blocks[0]).toMatchObject({ text: expect.stringContaining('[Student]\n[Silent board check] Address the circled area.') })
+  const unpointed = await promptBlocks(server, { ...request, pointing: null, text: '' }, [], memory, vi.fn())
+  expect(unpointed.blocks[0]).toMatchObject({ text: expect.stringContaining('[Student]\n[Silent board check] Review the new handwriting.') })
 })

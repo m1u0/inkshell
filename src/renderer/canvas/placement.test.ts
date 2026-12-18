@@ -42,3 +42,13 @@ test('goes below everything when the page is full', () => {
   const page: Rect = { x: 0, y: 42, width: 1200, height: 900 }
   expect(place('center_viewport', { marks: [page] })).toMatchObject({ y: 990, scale: 1 })
 })
+
+test('a problem needs a full-size writing area even when its statement alone fits', () => {
+  const page = { ...view, y: 340, height: 300 }
+  const room = { view, marks: [page], card: null }
+  expect(findSpot(size, 'below_work', room).y).toBeLessThan(page.y)
+  expect(findSpot(size, 'below_work', room, true)).toEqual({ x: 0, y: 688, scale: 1 })
+  const empty = findSpot(size, 'below_work', { ...room, marks: [] }, true)
+  expect(empty.y).toBeLessThan(100)
+  expect(contains(view, { ...empty, ...size, height: size.height + 300 })).toBe(true)
+})

@@ -99,8 +99,9 @@ export function installMock(): void {
         if (!notebook.messages.some((message) => message.id === turnId)) {
           notebook.messages.push({ id: turnId, author: 'student', text, createdAt: Date.now() })
         }
-        if (!notebook.named) Object.assign(notebook, { title: text.split(/\s+/).slice(0, 6).join(' '), named: true })
+        if (!notebook.named && text) Object.assign(notebook, { title: text.split(/\s+/).slice(0, 6).join(' '), named: true })
         tell()
+        notebook.seenInk = Object.fromEntries(request.board.marks.filter(m => m.kind === 'ink').map(m => [m.id, m.version]))
         void answer(notebook, turnId)
       },
       cancel: async (turnId) => {
@@ -142,7 +143,7 @@ export function installMock(): void {
     }
     const message: Message = { id: crypto.randomUUID(), author: 'tutor', text: reply.text, createdAt: Date.now() }
     notebook.messages.push(message)
-    events.emit({ type: 'done', ...at, message })
+    events.emit({ type: 'done', ...at, message, seenInk: notebook.seenInk })
   }
 
   window.inkshell = api

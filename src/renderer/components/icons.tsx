@@ -80,3 +80,9 @@ export const StopIcon = () => (
     <rect x="6" y="6" width="8" height="8" rx="1.500" fill="currentColor" />
   </svg>
 )
+
+export const CheckIcon = () => (
+  <svg className="icon" {...line} strokeWidth={1.8}>
+    <path d="M4 10.5l4 4 8-9" />
+  </svg>
+)

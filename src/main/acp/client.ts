@@ -573,12 +573,11 @@ export class AcpClient {
           version: 0,
           color: null,
           label: command.label,
-          kind:
-            command.type === 'insert-svg'
-              ? command.kind
-              : command.type === 'highlight'
-                ? 'highlight'
-                : 'elements'
+          kind: command.type === 'place' ? command.kind : command.type === 'highlight' ? 'highlight' : 'elements',
+          ...(command.type === 'place' && {
+            role: command.role,
+            content: command.role === 'problem' ? command.content : undefined
+          })
         })
       }
       return result
@@ -652,7 +651,8 @@ export class AcpClient {
         sessionId: session.id,
         usage,
         age: compacted ? -1 : age,
-        marks: compacted ? [] : [...seen.values()]
+        // The UI still needs the reviewed versions. age=-1 requests a fresh vision pass.
+        marks: [...seen.values()]
       }
       return { text: text.trim(), memory }
     } finally {

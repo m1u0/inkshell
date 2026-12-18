@@ -26,6 +26,7 @@
     "@excalidraw/excalidraw": "^0.18.1",
     "@playwright/test": "^1.66.0",
     "@types/hast": "^3.0.5",
+    "@types/mdast": "^4.0.4",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -40,7 +41,9 @@
     "react-markdown": "^10.1.0",
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
     "typescript": "^7.0.2",
+    "unified": "^11.0.5",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }

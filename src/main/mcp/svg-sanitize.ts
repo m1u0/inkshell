@@ -145,7 +145,7 @@ export function sanitizeSvg(source: string, requestedWidth?: number) {
     }
     for (const [key, raw] of Object.entries(node[':@'] ?? {})) {
       const name = key.slice(2)
-      if (node === root && ['xmlns', 'xmlns:xlink', 'viewBox', 'width', 'height'].includes(name)) continue
+      if (node === root && ['xmlns', 'xmlns:xlink', 'viewBox', 'width', 'height', 'x', 'y'].includes(name)) continue
       if (!attrs.has(name)) throw new Error('Unsupported SVG attribute ' + name + ' on <' + tag + '>')
       let value = String(raw).trim()
       if (name === 'id') {

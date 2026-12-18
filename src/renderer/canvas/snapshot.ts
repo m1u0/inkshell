@@ -40,7 +40,9 @@ export function boardOf(api: ExcalidrawImperativeAPI): BoardState {
         changedAt: element.updated,
         color: mark ? null : (pens.get(element.strokeColor.toLowerCase()) ?? null),
         objectId: mark?.objectId ?? null,
-        label: mark?.label ?? null
+        label: mark?.label ?? null,
+        role: mark?.role,
+        content: mark?.role === 'problem' && mark.kind !== 'svg' ? mark.source ?? undefined : undefined
       }
     })
   }

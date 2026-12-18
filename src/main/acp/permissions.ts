@@ -8,8 +8,7 @@ const canvasArgs = z.object({
   ToolName: z.enum([
     'canvas_highlight',
     'canvas_inspect',
-    'canvas_insert_math',
-    'canvas_insert_svg',
+    'canvas_place',
     'canvas_insert_elements',
     'canvas_remove'
   ])

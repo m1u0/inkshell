@@ -5,6 +5,8 @@
 import type { z } from 'zod'
 import type * as s from './schemas'
 
+export type BoardRun = z.infer<typeof s.runSchema>
+export type BoardRole = z.infer<typeof s.roleSchema>
 export type Point = z.infer<typeof s.pointSchema>
 export type Rect = z.infer<typeof s.rectSchema>
 export type Png = z.infer<typeof s.pngSchema>
@@ -27,7 +29,8 @@ export type CardPlace = NonNullable<Settings['card']>
 export interface TutorMark {
   author: 'tutor'
   objectId: string
-  kind: 'math' | 'svg' | 'elements' | 'highlight'
+  role?: BoardRole
+  kind: 'math' | 'svg' | 'content' | 'elements' | 'highlight'
   turnId: string
   attemptId?: string
   label: string | null
@@ -51,6 +54,8 @@ export interface NotebookSummary {
 export interface Message {
   id: string
   author: 'student' | 'tutor'
+  /** Problems placed during this reply. Resolved against the live scene after undo or a move. */
+  problems?: string[]
   /** Markdown with $…$ and $$…$$ math for the tutor; plain text for the student. */
   text: string
   createdAt: number
@@ -61,6 +66,8 @@ export interface Notebook extends NotebookSummary {
   scene: string | null
   scroll: SaveNotebook['scroll']
   messages: Message[]
+  /** Versions actually seen by the tutor, keyed by stroke ID. */
+  seenInk?: Record<string, number>
   /** A turn still running in the background, when a notebook is reopened before its reply finished. */
   activeTurn: { turnId: string; text: string; activity: Activity } | null
 }
@@ -115,7 +122,7 @@ export type TutorEvent = { notebookId: string; turnId: string } & (
   /** Sent whenever it changes, until the reply begins. */
   | { type: 'activity'; activity: Activity }
   /** The reply is complete and saved. */
-  | { type: 'done'; message: Message }
+  | { type: 'done'; message: Message; seenInk?: Record<string, number> }
   /** The turn was cancelled. Any text so far was saved as `message`. */
   | { type: 'cancelled'; message: Message | null }
   /** The student's message is saved; retry by sending the same turnId. */

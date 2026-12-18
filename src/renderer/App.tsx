@@ -6,6 +6,7 @@ import type { PenColor, PenWidth } from './canvas/ink'
 import { removeElements } from './canvas/lasso'
 import type { Loop } from './canvas/pointing'
 import { boardOf, pointingAt } from './canvas/snapshot'
+import { useStudy } from './canvas/study'
 import { boardToScreen } from './canvas/view'
 import { zoomBoard } from './canvas/pan'
 import { type Board, type Tool, Whiteboard } from './canvas/Whiteboard'
@@ -85,20 +86,28 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
   const penRests = useCallback(() => board.current?.penRests() ?? Promise.resolve(), [])
   const conversation = useConversation(notebook, penRests)
 
+  const study = useStudy(notebook, board, card)
+  useEffect(study.refresh, [study.refresh, settings.card, inking])
+  const canSend = status.state === 'ready' && !conversation.isBusy
+  const canCheck = canSend && (study.unseen || !!loop)
+
   /** What goes with the student's words: the state of the board, and the circled region. */
-  const look = (around: Loop | null) => ({ board: boardOf(board.current!.api), pointing: around && pointingAt(around) })
+  const look = (around: Loop | null) => {
+    const { api, activeProblemId } = board.current!
+    return { board: { ...boardOf(api), activeProblemId }, pointing: around && pointingAt(around) }
+  }
 
   const lastLoop = useRef<Loop | null>(null)
   const reply = useReply({
     initial: drafts.get(notebook.id) ?? '',
     onDraft: (text) => drafts.set(notebook.id, text),
-    canSend: status.state === 'ready' && !conversation.isBusy,
+    canSend, canCheck,
     isInking: () => board.current?.isInking() ?? false,
     onSend: (text) => {
-      lastLoop.current = loop
+      lastLoop.current = loop ?? (!text ? board.current?.takeRecentLoop() ?? null : null)
       dropLoop()
       card.current!.rest()
-      conversation.send(text, look(loop))
+      conversation.send(text, look(lastLoop.current))
     },
     onWords: () => onMenu(null),
     onBegin: () => setLoop((now) => now ?? board.current?.takeRecentLoop() ?? null)
@@ -135,12 +144,13 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
           return { ok: false, code: 'notebook-closed', message: 'The student has another notebook open, so nothing can be drawn here right now.' }
         }
         try {
-          const { api } = board.current
+          const { api, activeProblemId } = board.current
           const result = await runCommand(api, request, {
             card: () => card.current!.rect(),
             penRests,
             isWanted: () => board.current?.api === api && !cancelled.current.has(request.requestId)
           })
+          if (result.ok && result.type === 'capture') result.board.activeProblemId = activeProblemId
           if (result.ok && result.type === 'placed') {
             card.current!.reveal(boardToScreen(result.bounds, api.getAppState()))
           }
@@ -163,7 +173,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     board.current?.[action]()
   }
   // In a name or a half-written reply, undo belongs to the words.
-  const isWriting = () => !!reply.draft || document.activeElement instanceof HTMLInputElement
+  const isWriting = () => reply.editing || document.activeElement instanceof HTMLInputElement
   const undo = () => (isWriting() ? document.execCommand('undo') : onBoard('undo'))
   const redo = () => (isWriting() ? document.execCommand('redo') : onBoard('redo'))
   const toggleNotebooks = () => {
@@ -244,7 +254,10 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
         onInking={onInking}
         onLoop={setLoop}
         onSelectDone={dropLoop}
-        onChange={autosave.touch}
+        onChange={() => {
+          autosave.touch()
+          study.refresh()
+        }}
         zoom={zoom}
         onZoomChange={setZoom}
         onHistoryChange={setHistory}
@@ -297,8 +310,8 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
           />
         )}
       </TopRow>
-      <TutorCard handle={card} box={box} reply={reply} place={settings.card} onPlace={(place) => onSettings({ card: place })} isExpanded={isExpanded} onExpand={setExpanded} isInking={inking} isBusy={conversation.isBusy} onStop={conversation.cancel} menu={menu}>
-        <Thread messages={conversation.messages} activity={conversation.activity} note={note} />
+      <TutorCard canCheck={canCheck} handle={card} box={box} reply={reply} place={settings.card} onPlace={(place) => onSettings({ card: place })} isExpanded={isExpanded} onExpand={setExpanded} isInking={inking} isBusy={conversation.isBusy} onStop={conversation.cancel} menu={menu}>
+        <Thread messages={conversation.messages} activity={conversation.activity} note={note} problems={study.problems} active={study.active} onJump={study.go} />
       </TutorCard>
     </div>
   )

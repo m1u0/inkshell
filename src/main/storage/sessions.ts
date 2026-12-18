@@ -4,7 +4,7 @@ import { join, parse } from 'node:path'
 import { z } from 'zod'
 import { notebookIdSchema, previewSchema, sceneSchema, scrollSchema } from '../../shared/schemas'
 import type { Message, Notebook, NotebookSummary, RenameNotebook, SaveNotebook } from '../../shared/types'
-import { memorySchema, type Memory } from '../acp/context'
+import { memorySchema, seenInk, type Memory } from '../acp/context'
 import { Settings, atomicWrite, readJson } from './settings'
 
 const metaSchema = z.object({
@@ -22,6 +22,7 @@ const messageSchema = z.object({
   id: z.string(),
   author: z.enum(['student', 'tutor']),
   text: z.string(),
+  problems: z.array(z.string()).optional(),
   createdAt: z.number()
 })
 const emptyScene = JSON.stringify({
@@ -236,11 +237,13 @@ export class Sessions {
       const meta = this.get(id ?? this.current)
       const scene = await this.scene(meta.id)
       const messages = await this.messages(meta.id)
+      const observed = await readJson(this.path(meta.id, 'seen.json')).catch(() => null)
       await this.settings.update({ last: meta.id })
       return {
         ...summary(meta),
         scroll: meta.scroll,
         messages,
+        seenInk: seenInk(memorySchema.safeParse(observed).data),
         activeTurn: null,
         scene
       }

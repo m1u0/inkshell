@@ -17,12 +17,12 @@ export interface Autosave {
 }
 
 /** Changes whenever the board does. */
-const keyOf = (elements: readonly ExcalidrawElement[], x: number, y: number, zoom = 1): string =>
-  `${x},${y},${zoom};${elements.map((element) => `${element.id}:${element.version}:${element.versionNonce}`)}`
+const keyOf = (elements: readonly ExcalidrawElement[], x: number, y: number, zoom = 1, active = ''): string =>
+  `${x},${y},${zoom},${active};${elements.map((element) => `${element.id}:${element.version}:${element.versionNonce}`)}`
 
-const keyOfBoard = ({ api }: Board): string => {
+const keyOfBoard = ({ api, activeProblemId }: Board): string => {
   const { scrollX, scrollY, zoom } = api.getAppState()
-  return keyOf(api.getSceneElements(), scrollX, scrollY, zoom.value)
+  return keyOf(api.getSceneElements(), scrollX, scrollY, zoom.value, activeProblemId)
 }
 
 /** Keeps one notebook's board on disk. */
@@ -47,7 +47,7 @@ export function useAutosave({ id: notebookId, scroll }: Pick<Notebook, 'id' | 's
       pending.current = window.inkshell.notebooks.save({
         notebookId,
         scene: sceneOf(now.api),
-        scroll: { x: scrollX, y: scrollY, zoom: zoom.value },
+        scroll: { x: scrollX, y: scrollY, zoom: zoom.value, activeProblemId: now.activeProblemId },
         preview: previewOf(now.api.getSceneElements())
       })
       await pending.current
@@ -73,7 +73,7 @@ export function useAutosave({ id: notebookId, scroll }: Pick<Notebook, 'id' | 's
   const touch = useCallback(() => {
     if (!board.current) return
     // Against what was read, not what is there now: the pen may already have written something.
-    saved.current ??= keyOf(board.current.opened, scroll.x, scroll.y, scroll.zoom)
+    saved.current ??= keyOf(board.current.opened, scroll.x, scroll.y, scroll.zoom, scroll.activeProblemId)
     clearTimeout(timer.current)
     const later = () => {
       timer.current = window.setTimeout(() => (board.current?.isInking() ? later() : void flush().catch(console.error)), amount('--t-save'))

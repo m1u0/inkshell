@@ -1,7 +1,8 @@
 import type { Reply } from '../input/reply'
-import { SendIcon, StopIcon } from './icons'
+import { CheckIcon, SendIcon, StopIcon } from './icons'
 
 interface Props {
+  canCheck: boolean
   reply: Reply
   /** The tutor is at work. */
   isBusy: boolean
@@ -9,8 +10,15 @@ interface Props {
 }
 
 /** One button for what can be done now: send the words, or stop the tutor. A ring runs out when spoken words are about to send themselves. */
-export function SendButton({ reply, isBusy, onStop }: Props) {
+export function SendButton({ canCheck, reply, isBusy, onStop }: Props) {
   const hasWords = !!reply.draft.trim()
+  if (!hasWords && canCheck) {
+    return (
+      <button className="send check" onClick={reply.send} aria-label="Check my work" title="Check my work  ⏎">
+        <CheckIcon />
+      </button>
+    )
+  }
   if (isBusy && (!hasWords || reply.isDue)) {
     return (
       <button className="send" data-ready="true" onClick={onStop} aria-label="Stop" title="Stop  esc">

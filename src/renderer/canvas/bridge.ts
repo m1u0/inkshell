@@ -8,7 +8,8 @@ import { contains, overlaps, union } from './geometry'
 import { ring, underline } from './highlight'
 import { boardColor } from './ink'
 import { removeElements } from './lasso'
-import { findSpot, type Room } from './placement'
+import { typeset } from './typeset'
+import { findSpot, WRITING_ROOM, type Room } from './placement'
 import { screenToBoard, viewport } from './view'
 import { boardOf, capture, viewportOf, wholeBoard } from './snapshot'
 
@@ -46,8 +47,10 @@ export async function runCommand(api: ExcalidrawImperativeAPI, request: CanvasRe
   })
 
   switch (command.type) {
-    case 'insert-svg':
-      return insertSvg(api, command, sign(command.kind, command.label, command.source, command.objectId), roomOn(api, around))
+    case 'place': {
+      const mark = sign(command.kind, command.label, command.content ?? command.figure?.svg ?? null, command.objectId)
+      return insertSvg(api, command, { ...mark, role: command.role }, roomOn(api, around))
+    }
     case 'insert-elements':
       return insertElements(api, command, sign('elements', command.label, null, command.objectId), roomOn(api, around))
     case 'highlight':
@@ -83,17 +86,21 @@ function roomOn(api: ExcalidrawImperativeAPI, around: Surroundings): Room {
   const card = around.card()
   return {
     view: { ...window, y: window.y + top, height: window.height - top },
-    marks: api.getSceneElements().map(boxOf),
+    marks: api.getSceneElements().map(element => {
+      const box = boxOf(element)
+      return tutorMark(element)?.role === 'problem' ? { ...box, height: box.height + WRITING_ROOM } : box
+    }),
     card: card && screenToBoard(card, state)
   }
 }
 
-function insertSvg(api: ExcalidrawImperativeAPI, command: Insert<'insert-svg'>, mark: TutorMark, room: Room): CanvasResult {
-  const spot = findSpot(command, command.placement, room)
+function insertSvg(api: ExcalidrawImperativeAPI, command: Insert<'place'>, mark: TutorMark, room: Room): CanvasResult {
+  const vector = typeset(command, room.view.width - 32)
+  const spot = findSpot(vector, command.placement, room, command.role === 'problem')
   const fileId = `tutor-${command.objectId}` as BinaryFileData['id']
-  api.addFiles([{ id: fileId, mimeType: 'image/svg+xml', dataURL: svgUrl(command.svg), created: Date.now() }])
+  api.addFiles([{ id: fileId, mimeType: 'image/svg+xml', dataURL: svgUrl(vector.svg), created: Date.now() }])
   return place(api, mark, room, convertToExcalidrawElements([
-    { type: 'image', fileId, status: 'saved', x: spot.x, y: spot.y, width: command.width * spot.scale, height: command.height * spot.scale } as Skeleton
+    { type: 'image', fileId, status: 'saved', x: spot.x, y: spot.y, width: vector.width * spot.scale, height: vector.height * spot.scale } as Skeleton
   ]))
 }
 

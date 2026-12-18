@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { startServer, type CanvasServer } from './server'
-import { renderMath } from './math'
+import { renderContent } from './math'
 import type { CanvasCommand, CanvasResult } from '../../shared/types'
 
 let server: CanvasServer
@@ -26,7 +26,7 @@ const dispatch = vi.fn(async (command: CanvasCommand): Promise<CanvasResult> => 
 
 beforeEach(async () => {
   dispatch.mockClear()
-  server = await startServer(async (latex, scale) => renderMath(latex, scale))
+  server = await startServer(async (content) => renderContent(content))
   route = server.route(() => dispatch)
 })
 afterEach(() => server.close())
@@ -56,7 +56,11 @@ it('binds loopback, rejects forged, cross-origin and revoked tokens', async () =
   expect((await rpc('tools/list', {}, 'Bearer fake')).status).toBe(403)
   expect((await rpc('tools/list', {}, undefined, { Origin: 'https://example.org' })).status).toBe(403)
   const list = await (await rpc('tools/list')).json()
-  expect(list.result.tools).toHaveLength(6)
+  expect(list.result.tools).toHaveLength(5)
+  const place = list.result.tools.find((t: { name: string }) => t.name === 'canvas_place')
+  expect(place.inputSchema.properties.svg.description).toContain('fill="none" on shapes')
+  expect(place.inputSchema.properties.svg.description).toContain('UTF-8')
+  expect(place.inputSchema.properties.svg.description).toContain('HTML entities')
   route.revoke()
   expect((await rpc('tools/list')).status).toBe(403)
 })
@@ -64,8 +68,12 @@ it('returns actionable errors without dispatching invalid calls', async () => {
   for (const [name, args] of [
     ['canvas_highlight', { target: { x: 0, y: 0, width: 4, height: 4 }, color: 'blue' }],
     ['canvas_insert_elements', { elements: [{ type: 'iframe', x: 0, y: 0 }] }],
-    ['canvas_insert_math', { latex: 'x_{' }],
-    ['canvas_insert_svg', { svg: '<svg><script/></svg>', label: 'bad' }],
+    ['canvas_place', { content: '$$x_{$$' }],
+    ['canvas_place', {}],
+    ['canvas_place', { content: '  ' }],
+    ['canvas_place', { role: 'quiz', content: 'Find x' }],
+    ['canvas_place', { content: 'Look', svg: '<svg viewBox="0 0 2 2"><script/></svg>' }],
+    ['canvas_place', { svg: '<svg><script/></svg>', label: 'bad' }],
     ['canvas_inspect', { scope: 'region' }]
   ] as const) {
     const result = await call(name, args)
@@ -75,10 +83,10 @@ it('returns actionable errors without dispatching invalid calls', async () => {
   expect(dispatch).not.toHaveBeenCalled()
 })
 it('passes vectors through to the correct notebook and exposes placement', async () => {
-  const result = await call('canvas_insert_math', { latex: 'a^2+b^2' })
+  const result = await call('canvas_place', { content: '$$a^2+b^2$$' })
   expect(JSON.parse(result.content[0].text).bounds.x).toBe(1)
   expect(dispatch).toHaveBeenCalledWith(
-    expect.objectContaining({ type: 'insert-svg', svg: expect.stringContaining('<path') }), expect.any(AbortSignal)
+    expect.objectContaining({ type: 'place', kind: 'math', runs: [expect.objectContaining({ svg: expect.stringContaining('<path') })] }), expect.any(AbortSignal)
   )
   const other = vi.fn(dispatch)
   route = server.route(() => other)
@@ -123,7 +131,7 @@ it('never hands a late MathJax result to the next turn', async () => {
   })
   const render = vi.fn(async () => {
     await gate
-    return renderMath('x')
+    return renderContent('x')
   })
   server = await startServer(render)
   const next = vi.fn(dispatch)
@@ -135,10 +143,25 @@ it('never hands a late MathJax result to the next turn', async () => {
           throw new Error('Cancelled')
         }
   )
-  const first = call('canvas_insert_math', { latex: 'x' })
+  const first = call('canvas_place', { content: '$$x$$' })
   await vi.waitFor(() => expect(render).toHaveBeenCalled())
   active = true
   release()
   expect((await first).isError).toBe(true)
   expect(next).not.toHaveBeenCalled()
+})
+
+it('dispatches a mixed placement once and defaults pure SVG to figure', async () => {
+  const svg = '<svg viewBox="0 0 120 60"><circle cx="20" cy="20" r="8" fill="blue"/></svg>'
+  const content = 'Find $x$.'
+  await call('canvas_place', { content, svg, role: 'problem', label: 'Area', width: 460, placement: 'right_of_work' })
+  expect(dispatch).toHaveBeenCalledTimes(1)
+  expect(dispatch.mock.calls[0]![0]).toMatchObject({
+    type: 'place', content, role: 'problem', label: 'Area', width: 460, placement: 'right_of_work',
+    figure: { svg: expect.stringContaining('fill="#1E222B"') }
+  })
+  await call('canvas_place', { svg, width: 300 })
+  expect(dispatch.mock.calls[1]![0]).toMatchObject({
+    type: 'place', kind: 'svg', role: 'figure', label: null, runs: [], figure: { width: 300, height: 150 }
+  })
 })

@@ -64,8 +64,8 @@ export const REPLIES: Reply[] = [
     text: 'Exactly, a resistor only burns energy and a capacitor only gives back what it stored, so nothing here can grow without limit. That means the pole has to sit on the other side.\n\nLook at the term I marked on line 2. What happened to its sign when you moved it across the equals sign?',
     draw: [
       { type: 'highlight', objectId: 'obj_mark1', target: { x: 701, y: 474, width: 90, height: 98 }, style: 'circle', label: 'sign on line 2' },
-      { type: 'insert-svg', objectId: 'obj_splane', kind: 'svg', label: 's-plane', source: '', width: 360, height: 300, placement: 'right_of_work',
-        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="300" viewBox="0 0 360 300"><g fill="none" stroke="#1E222B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M0 150H356M180 6V296M350 145l7 5-7 5M175 12l5-7 5 7M100 145v10M260 145v10"/></g><g fill="#1E222B" font-family="Times New Roman, serif" font-style="italic" font-size="18"><text x="338" y="136">σ</text><text x="192" y="18">jω</text></g></svg>' }
+      { type: 'place', role: 'figure', runs: [], objectId: 'obj_splane', kind: 'svg', label: 's-plane', placement: 'right_of_work', figure: { width: 360, height: 300,
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="300" viewBox="0 0 360 300"><g fill="none" stroke="#1E222B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M0 150H356M180 6V296M350 145l7 5-7 5M175 12l5-7 5 7M100 145v10M260 145v10"/></g><g fill="#1E222B" font-family="Times New Roman, serif" font-style="italic" font-size="18"><text x="338" y="136">σ</text><text x="192" y="18">jω</text></g></svg>' } }
     ]
   },
   { text: 'Try it. Change that sign on line 2, carry it down through the algebra, and see where the pole lands. Then tell me what $v_{\\text{out}}(t)$ does after a step.', draw: [{ type: 'remove', objectId: 'obj_mark1' }] },

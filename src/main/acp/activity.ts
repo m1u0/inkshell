@@ -3,8 +3,7 @@ import type { CanvasToolName } from './context'
 
 const kinds: Record<CanvasToolName, Activity['kind']> = {
   canvas_inspect: 'inspecting',
-  canvas_insert_math: 'writing-math',
-  canvas_insert_svg: 'drawing',
+  canvas_place: 'drawing',
   canvas_insert_elements: 'drawing',
   canvas_highlight: 'marking',
   canvas_remove: 'erasing'
@@ -101,7 +100,8 @@ export class TurnActivity {
       previous?.activity.kind
     if (!kind) return
     const label = fields(args.Arguments).label ?? fields(raw.Arguments).label ?? args.label ?? raw.label
-    const activity = tool(kind, label, previous?.activity)
+    const details = fields(args.Arguments ?? raw.Arguments ?? args)
+    const activity = tool(kind === 'drawing' && details.content ? 'writing-math' : kind, label, previous?.activity)
     this.calls.set(id, { activity, received: previous?.received ?? false })
     this.show(activity)
   }
@@ -109,7 +109,7 @@ export class TurnActivity {
   // An MCP request can arrive without any ACP announcement. If we already
   // know this call, let its ACP completion close it and fill in any late label.
   mcp(name: unknown, args: unknown) {
-    const kind = toolKind(name)
+    const kind = name === 'canvas_place' && fields(args).content ? 'writing-math' : toolKind(name)
     if (!kind || this.speaking) return
     const label = fields(args).label
     for (const call of this.calls.values()) {
@@ -117,7 +117,8 @@ export class TurnActivity {
       // announcement corresponds to at most one HTTP request.
       if (call.received) continue
       const current = call.activity
-      if (current.kind !== kind || (current.about && label && current.about !== label)) continue
+      const writing = kind === 'writing-math' && current.kind === 'drawing'
+      if ((!writing && current.kind !== kind) || (current.about && label && current.about !== label)) continue
       call.received = true
       call.activity = tool(kind, label, current)
       this.show(call.activity)

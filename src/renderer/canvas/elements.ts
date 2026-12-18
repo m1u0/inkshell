@@ -1,6 +1,6 @@
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement } from '@excalidraw/excalidraw/element/types'
 import type { Point, Rect, TutorMark } from '../../shared/types'
-import { boundsOf } from './geometry'
+import { boundsOf, holds } from './geometry'
 
 /** The tutor's signature on an element, or null for the student's own ink. */
 export function tutorMark(element: ExcalidrawElement): TutorMark | null {
@@ -33,10 +33,12 @@ function measure(element: ExcalidrawElement): Rect {
 }
 
 /** Points to test against a loop or a card: every point of a stroke, the middle and corners of anything else. */
-export function* marksOf(elements: readonly ExcalidrawElement[]): Generator<Point> {
+export function* marksOf(elements: readonly ExcalidrawElement[], focus?: Point): Generator<Point> {
   for (const element of elements) {
     if (isInk(element)) yield* strokePoints(element)
     else {
+      // A phrase inside a typeset problem can fall between all 25 lasso sample points.
+      if (focus && tutorMark(element)?.role === 'problem' && holds(boxOf(element), focus)) yield focus
       const { x, y, width, height } = boxOf(element)
       for (const fx of [0, 0.25, 0.5, 0.75, 1]) for (const fy of [0, 0.25, 0.5, 0.75, 1]) yield [x + width * fx, y + height * fy]
     }

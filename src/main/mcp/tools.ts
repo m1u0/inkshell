@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { canvasCommandSchema, elementSkeletonSchema, placementSchema, rectSchema } from '../../shared/schemas'
+import { canvasCommandSchema, contentSchema, elementSkeletonSchema, placementSchema, rectSchema, roleSchema } from '../../shared/schemas'
 import type { CanvasCommand, CanvasResult } from '../../shared/types'
 import { describeImage, layoutHeader } from '../acp/context'
 import type { FormulaWorker } from './math-worker'
@@ -29,7 +29,7 @@ const skeleton = z.union([
 ])
 const rect = rectSchema.extend({ width: z.number().positive(), height: z.number().positive() })
 
-export function registerTools(server: McpServer, dispatch: Dispatch, renderMath: FormulaWorker['render']) {
+export function registerTools(server: McpServer, dispatch: Dispatch, renderContent: FormulaWorker['render']) {
   async function run(command: CanvasCommand): Promise<CallToolResult> {
     const result = await dispatch(canvasCommandSchema.parse(command))
     if (!result.ok)
@@ -70,53 +70,30 @@ export function registerTools(server: McpServer, dispatch: Dispatch, renderMath:
     }
   )
   server.registerTool(
-    'canvas_insert_math',
+    'canvas_place',
     {
-      description: toolGuidance.canvas_insert_math,
-      inputSchema: z.strictObject({
-        latex: z.string().min(1).max(4000).describe('Bare LaTeX without dollar signs'),
-        scale: z.number().min(0.5).max(4).describe('1 means 24 px type').optional(),
-        ...place
-      })
-    },
-    async ({ latex, scale, label, placement }) => {
-      return run({
-        type: 'insert-svg',
-        kind: 'math',
-        objectId: randomUUID(),
-        ...(await renderMath(latex, scale)),
-        source: latex,
-        label: label ?? null,
-        placement: placement ?? 'below_work'
-      })
-    }
-  )
-  server.registerTool(
-    'canvas_insert_svg',
-    {
-      description: toolGuidance.canvas_insert_svg,
+      description: toolGuidance.canvas_place,
       inputSchema: z.strictObject({
         ...place,
-        label,
-        svg: z
-          .string()
-          .min(1)
-          .max(200000)
-          .describe(
-            'SVG with viewBox, currentColor ink strokes, fill="none" for unfilled shapes, no background or CSS'
-          ),
-        width: z.number().positive().max(4000).describe('Board width in px, aspect preserved').optional()
+        content: contentSchema.describe('Markdown with $inline$ and $$display$$ LaTeX').optional(),
+        svg: z.string().trim().min(1).max(200000)
+          .describe('SVG with viewBox, fill="none" on shapes, ink strokes, readable UTF-8 labels, no background, CSS, comments, or HTML entities. Placed below content.').optional(),
+        role: roleSchema.describe('Use problem for a new exercise. Defaults to note with content, figure otherwise.').optional(),
+        width: z.number().positive().max(4000).describe('Column width in board units, or width of a lone figure or equation').optional()
       })
     },
-    async ({ svg, label, placement, width }) => {
-      const clean = sanitizeSvg(svg, width)
+    async ({ content, svg, role, width, label, placement }) => {
+      if (!content && !svg) throw new Error('Supply content, svg, or both')
+      const figure = svg ? sanitizeSvg(svg, content ? undefined : width) : undefined
+      const runs = content ? await renderContent(content) : []
+      const equation = runs.length === 1 && runs[0]?.type === 'math' && runs[0].display
       return run({
-        type: 'insert-svg',
-        kind: 'svg',
+        type: 'place',
         objectId: randomUUID(),
-        ...clean,
-        source: clean.svg,
-        label,
+        kind: !content ? 'svg' : equation && !figure ? 'math' : 'content',
+        role: role ?? (content ? 'note' : 'figure'),
+        content, runs, figure, width,
+        label: label ?? null,
         placement: placement ?? 'below_work'
       })
     }

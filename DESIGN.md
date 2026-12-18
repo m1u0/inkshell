@@ -34,7 +34,7 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 | **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, eraser, lasso select, pan, undo, redo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
 | **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low) with model and thinking-level menus | Separate Codex / Claude Code CLI adapters (Antigravity ACP already exposes Neon + Opus/Sonnet; provider abstraction can follow later) |
-| **Tutor Canvas Output** | Typeset LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
+| **Tutor Canvas Output** | Wrapped Markdown with inline and display LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
 | **Pedagogy & State** | Existing `socratic-tutor` prompt discipline + ACP native `session/resume` | Custom SQLite mastery database, separate skill-tree dashboard UI |
 | **Storage** | Atomic local files per notebook (`meta.json`, `scene.excalidraw`, `messages.json`, `seen.json`) | SQLite / native addons (`better-sqlite3` rebuild friction), cloud sync, multi-device |
 | **Platform & Polish** | macOS Apple Silicon Electron app (hiddenInset title bar, native menu bar, Light/Dark sync), ad-hoc signed for this Mac | Windows/Linux support, PDF import, radial pen menus, custom Wacom/tablet driver hooks, auto-updater, Developer ID notarization |
@@ -112,7 +112,7 @@ A screenless tablet depends entirely on spatial predictability and muscle memory
 - Toolbar Undo and Redo act on the board even with a reply in progress. The Edit menu and its shortcuts follow the text while editing a reply or notebook name.
 - **Select by drawing around:** The select tool draws a loop, or a tap picks up one thing; drag inside to move everything at once, and `Delete` removes it, each as one undo step.
 - **Pointing:** While asking, a big closed loop around something means "this"—also a selection loop, or one drawn in the moments before replying. It is sent to the tutor as a close-up and is never kept as ink.
-- **Viewport sovereignty:** Tutor drawings **never** pan or zoom the camera. They land on clear paper in view, away from the card, shrinking to 85% or 70% to fit. Only a full page sends them below the work, and the tutor is told so it can say where.
+- **Viewport sovereignty:** Tutor drawings **never** pan or zoom the camera. Problems keep their type size and reserve space for handwriting. Other drawings can shrink to 85% or 70% to fit. When a problem is out of view, a directional link on the card brings it back on request. The expanded conversation links earlier exercises to their live board objects.
 - **Pointers that say what will happen:** For the pen, a dot sized and colored like the ink, a crosshair in the ink's color, or the plain macOS arrow; a ring as wide as what the eraser removes, and a hand over a selection. macOS draws them, so they never trail behind the hand.
 
 ### 3.6 Wispr Flow–First Composer Interaction
@@ -124,7 +124,7 @@ There is one text box and two ways to fill it: typing, or (recommended) dictatio
   - Window-level `keydown` and `paste` handlers catch anything that arrives while focus is elsewhere.
   - The one exception is a field the student deliberately opened, such as renaming a notebook.
 - **Quiet while composing:** On the card, the reply is quiet gray text under the message, with no focus ring or border; on the expanded page it sits in a pill at the bottom. While the reply is empty it takes no space on the card, so the card is only as tall as the message. The box stays full-size and focused but transparent, so dictation tools can still find it.
-- **Sending:** Pasted or dictated text sends itself after a 2.6-second pause; any key cancels that. Typed text waits for `Enter` (`Shift+Enter` for a new line). On the card there is no button: `Enter` sends and `Esc` stops the tutor.
+- **Sending:** Pasted or dictated text sends itself after a 2.6-second pause; any key cancels that. Typed text waits for `Enter` (`Shift+Enter` for a new line). With an empty reply, `Enter` or the check button sends new handwriting or a pointing loop for review. The check appears only when a review is available. Pausing while writing never sends a turn. `Esc` stops the tutor.
 - **One button on the page:** Expanded, a single button sends while composing and stops while the tutor answers, with a ring around it counting down the dictation pause.
 - **`Esc`, in order:** closes a menu, clears the selection, collapses the page, and only then stops the tutor, and only if the reply is empty.
 - **Never in the way of the pen:** While Neon is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
@@ -201,10 +201,11 @@ Every element created by the tutor carries structured metadata in Excalidraw's b
 interface TutorMark {
   author: "tutor";        // Absence of author==="tutor" means student-owned ink
   objectId: string;       // Stable logical object ID returned to the tutor
-  kind: "math" | "svg" | "elements" | "highlight";
+  kind: "math" | "svg" | "content" | "elements" | "highlight";
+  role?: "problem" | "note" | "figure";
   turnId: string;         // The turn that placed it
   label: string | null;   // Human-readable name ("RC Low-Pass Circuit")
-  source: string | null;  // Original LaTeX or sanitized SVG
+  source: string | null;  // Markdown, legacy LaTeX or sanitized SVG
   createdAt: number;
 }
 ```
@@ -224,14 +225,14 @@ Inkshell computes placement in board units. Toolbar and card bounds are converte
   - `"right_of_work"`: 64 units to the right of the visible work (side-by-side reference equations or Bode sketches).
   - `"center_viewport"`: Centered in view (used on empty boards).
   - `{ x: number, y: number }`: Exact world coordinates. Editable elements are kept there even over the student's work (for annotating); math and SVG start there and move to clear paper like a hint.
-- **Collision sweep:** Checks for clear space around the work (28 units) and the card (14 units). It steps down or right in 40-unit increments, then samples up to about 80 × 50 positions for a nearby opening. It repeats at 85% and 70% size if needed. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
+- **Collision sweep:** Checks for clear space around the work (28 units) and the card (14 units). It steps down or right in 40-unit increments, then samples up to about 80 × 50 positions for a nearby opening. For a problem, the search includes 300 extra board units below the statement, reserved for handwriting. Other drawings can retry at 85% and 70% size. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
 
 ### 5.3 Canvas Context Pipeline (Push + Pull)
 
 To give Gemini 4 Neon clear vision of dense handwriting without wasting latency or tokens:
 
 1. **Memory of what was seen:** After each turn, Inkshell keeps what the tutor has seen (`seen.json`). The next message describes only the difference.
-2. **Automatic push on send:** A compact text header lists the viewport and the changes as rectangles in board units—`New`, `Changed`, `Erased`, `Moved`, removed tutor marks, the tutor's own objects, and a `Circled` area when the student pointed.
+2. **Automatic push on send:** A compact text header lists the viewport and the changes as rectangles in board units—`New`, `Changed`, `Erased`, `Moved`, removed tutor marks, the tutor's own objects, and a `Circled` area when the student pointed. The active exercise also supplies its exact Markdown as quoted data, even after compaction or session recovery. The most recently placed problem is active until the student chooses another in history. The notebook saves that choice with the view.
 3. **Pictures only when they help:** Crops of the changed work (older ink faded), an occasional overview, and a close-up of a circled area, each with an exact pixel-to-board formula so a highlight lands on the right term. Unchanged boards normally need no image. A new or compacted session receives an overview. On large boards, handwriting visible only in a low-resolution overview stays eligible for a detail crop.
    ```text
    [Canvas Context]
@@ -265,18 +266,17 @@ Verified protocol capabilities used in v1:
 - **Model & Effort selection:** Defaults to Gemini 4 Neon at `low` thinking, for quick back-and-forth. The `Tutor` menu lists the models and thinking levels that `agy` reports (for Neon, `low | medium | high | xhigh`), and changes apply to the next turn.
 - **Session resumption:** Reopening a saved notebook calls `session/resume` / `session/load` with the persisted `acpSessionId`, keeping full conversational memory intact. Changing the tutor mode reopens the same session with the new instructions. If a conversation cannot be resumed, a new session is given the local transcript.
 - **Permission gate (`session/request_permission`):**
-  - Inkshell allows the six canvas tools on the active session’s exact MCP server and the built-in `search_web` tool. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
+  - Inkshell allows the five canvas tools on the active session’s exact MCP server and the built-in `search_web` tool. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
   - Shell commands, file access, arbitrary URL reads, and unrelated agent helpers remain blocked. Search uses the isolated tutor profile and sends queries to the search provider.
 
-### 6.2 Canvas MCP Server (6 Focused Tools)
+### 6.2 Canvas MCP Server (5 Focused Tools)
 
 Hosted in-process inside Electron Main on `127.0.0.1:<random-port>` using `@modelcontextprotocol/sdk` (Streamable HTTP transport) + `zod` schema validation.
 
 | Tool | Parameters | Behavior & Return Value |
 |---|---|---|
 | `canvas_inspect` | `scope: "viewport" \| "full" \| "region"`, `region?: { x, y, width, height }` | Captures the requested world area as PNG and returns the image block + layout header (viewport, tutor objects, pixel-to-board mapping). |
-| `canvas_insert_math` | `latex: string`, `label?: string`, `placement?: Placement`, `scale?: number` | Renders LaTeX → standalone vector SVG via `mathjax-full` in a worker that can be stopped, validates syntax, inserts as a crisp Excalidraw image element. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
-| `canvas_insert_svg` | `svg: string`, `label: string`, `width?: number`, `placement?: Placement` | Rebuilds the SVG from an allowlist of tags and attributes, requires a `viewBox` (or explicit pixel width and height), maps every color to ink or amber, and drops background rectangles. Ideal for circuits, Bode/function plots, free-body diagrams, waveforms. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
+| `canvas_place` | `content?`, `svg?`, `label?`, `width?`, `placement?`, `role?: problem \| note \| figure` | Requires content or SVG. The worker parses Markdown and renders `$…$` and `$$…$$` with MathJax. Main rebuilds diagrams from the SVG allowlist. The renderer measures and wraps the text and places both as one vector image. Width controls the text column or scales a standalone diagram or equation. A lone display defaults to 24 board units per em. Content defaults to a note and SVG alone to a figure. |
 | `canvas_insert_elements` | `elements: ElementSkeleton[]`, `label?: string`, `placement?: Placement` | Converts a strict subset of skeletons (`rectangle`, `ellipse`, `diamond`, `arrow`, `line`, `text`, in `ink` or `mark`) into real editable Excalidraw shapes, grouped. Great for block diagrams, labeled arrows, and annotations. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
 | `canvas_highlight` | `target: { x, y, width, height }`, `style?: "circle" \| "underline" \| "box"`, `label?: string` | Draws a hand-drawn amber loop, underline, or box around an exact term, removing highlights from earlier turns. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
 | `canvas_remove` | `objectId: string` | Removes a previously placed **tutor-authored** object by `objectId`. The reserved ID `selection` removes only unchanged student strokes selected for this turn. |
@@ -292,16 +292,16 @@ Inkshell preserves the rigor of the user's `socratic-tutor` skill while adapting
 ### 7.1 Session Modes
 
 Two lightweight modes, chosen in the `Tutor` menu (default: **Socratic**):
-- **Socratic Tutor (default):** Applies the user's `socratic-tutor` workflow—a short diagnostic before teaching a topic, a private skill map (levels 0–5), one question at a time, mastery checks, occasional devil's-advocate challenges, spaced review, and user commands (`show progress`, `harder`, `easier`, `just tell me`). The map is never shown; `show progress` gets a one- or two-sentence summary.
-- **Study Partner:** Works alongside the student without a diagnostic or mastery tracking, nudging once before giving a step, for quick homework or ad-hoc derivations.
+- **Socratic Tutor (default):** Applies the user's `socratic-tutor` workflow—questioning first without leaking the practiced step on card or board, one focused question at a time with no appended hints, withholding answers on mistakes or “I don’t know” until 2–3 genuine misses, adaptive diagnostics across turns before coaching, a private skill map for this session (levels 0–5, with unprompted recall not aided by visible notes/hints), occasional devil's-advocate challenges, unannounced spaced review, final mixed assessment plus an integrative problem, and user commands (`show progress`, `harder`, `easier`, `just tell me`). The map is never shown; `show progress` gets a one- or two-sentence summary.
+- **Study Partner:** Works alongside the student without a diagnostic or mastery tracking, confirming clean partial steps when useful and nudging once before giving a step, for quick homework or ad-hoc derivations.
 
 ### 7.2 Spatial Teaching Rules (Appended System Prompt)
 
 Concise instructions appended via `_meta.antigravity.systemPrompt.append`:
 
-1. **Separate dialogue from paper:** Board actions first, then one reply of 2–5 sentences with at most one question. Equations and figures go on the board; prose never does.
-2. **Leave room to think:** Aim for diagrams 650–850 board units wide with room below for handwriting. Leave the setup, blank axes, or half a figure for the student to finish.
-3. **Point to a slip** with one amber `canvas_highlight` around the exact term and a short question.
+1. **Separate dialogue from paper:** Place the problem, givens, assumptions, target and any supplied diagram together on the board. Keep reusable notes there too. Ask short diagnostic questions in the card. Reply in 1–3 sentences with at most one question, without repeating the givens. If placement fails, give the complete problem in the card.
+2. **Leave room to think:** Aim for diagrams 650–850 board units wide with room below for handwriting. Leave the setup, blank axes, or half a figure for the student to finish. Omit the diagram when drawing it is the skill.
+3. **Point to a clerical slip** with one amber `canvas_highlight` around the exact term and a short question; in Socratic mode, probe conceptual errors first with a prediction, sanity check, or counterexample so the student locates them.
 4. **Be honest about ambiguity:** Ask briefly when a handwritten symbol is unclear, or when speech and ink disagree. Expect dictation homophones ("src" for $sRC$).
 5. **High-craft technical SVGs:** Explicit `viewBox`, `2px` ink strokes, standard IEEE symbols, `14–16px` labels, generous padding, at most one amber focus.
 6. **Honest about tools:** If a drawing fails, retry once or continue in words, without claiming it worked.
@@ -406,7 +406,7 @@ inkshell/
 │   │   │   └── permissions.ts         # Canvas tools and web search
 │   │   ├── mcp/
 │   │   │   ├── server.ts              # Authenticated 127.0.0.1 MCP server
-│   │   │   ├── tools.ts               # The six `canvas_*` tools
+│   │   │   ├── tools.ts               # The five `canvas_*` tools
 │   │   │   ├── math.ts, math-worker.ts   # LaTeX → SVG in a worker that can be stopped
 │   │   │   └── svg-sanitize.ts        # Strict SVG allowlist
 │   │   └── storage/
@@ -497,7 +497,7 @@ inkshell/
 ### Milestone 3 — Bidirectional Shared Canvas (MCP) & Final Craft Pass ✓
 *Goal: Neon visibly teaches on the paper beside you.*
 - Spin up the authenticated `127.0.0.1` Streamable HTTP MCP server and register it per session in ACP.
-- Implement all 6 `canvas_*` tools, MathJax SVG rendering, strict SVG sanitization, in-view collision-free placement, and one-undo-step drawings with a short arrival fade.
+- Implement all 5 `canvas_*` tools, MathJax SVG rendering, strict SVG sanitization, in-view collision-free placement, and one-undo-step drawings with a short arrival fade.
 - Final polish pass: pointer behavior per tool, typing after erasing, dark/light contrast for generated SVGs & math, crash recovery, and end-to-end tests against a stand-in `agy`.
 
 ### Still to verify by hand

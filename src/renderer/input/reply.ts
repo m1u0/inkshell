@@ -9,6 +9,7 @@ interface Options {
   onDraft(text: string): void
   /** False while the tutor is busy or unreachable. A reply that is due then waits. */
   canSend: boolean
+  canCheck?: boolean
   isInking(): boolean
   onSend(text: string): void
   /** Words are arriving, so the box must be in sight. */
@@ -19,12 +20,14 @@ interface Options {
 
 export interface Reply {
   draft: string
+  /** Deleting the last character is still a text edit until the next stroke or send. */
+  editing: boolean
   /** When the pause began after which it sends itself. Null if it waits for Return. */
   leaving: number | null
   /** It goes as soon as the tutor can take it. */
   isDue: boolean
   /** Text changed in the box. `pasted` is true when it came in through the clipboard. */
-  change(text: string, pasted: boolean): void
+  change(text: string, pasted: boolean, inputType?: string): void
   /** Stops a spoken reply from sending itself. */
   hold(): void
   /** Sends now, or as soon as the tutor can take it. */
@@ -36,6 +39,7 @@ export interface Reply {
 
 /** The student's unsent words, and when they go. Spoken words send themselves after a pause; typed words wait for Return. */
 export function useReply(options: Options): Reply {
+  const [editing, setEditing] = useState(!!options.initial)
   const [draft, setDraft] = useState(options.initial)
   /** A number: counting down since then. 'due': should go as soon as it can. */
   const [sending, setSending] = useState<number | 'due' | null>(null)
@@ -58,29 +62,43 @@ export function useReply(options: Options): Reply {
   }, [])
 
   const change = useCallback(
-    (text: string, pasted: boolean) => {
+    (text: string, pasted: boolean, inputType?: string) => {
+      setEditing(true)
       const before = latest.current.draft
       setDraft(text)
       latest.current.onWords()
       if (!before.trim() && text.trim()) latest.current.onBegin()
-      if (text.trim() && arrivedAtOnce(before, text, pasted)) countDown()
+      const history = inputType === 'historyUndo' || inputType === 'historyRedo'
+      if (!history && text.trim() && arrivedAtOnce(before, text, pasted)) countDown()
       else hold()
     },
     [countDown, hold]
   )
 
   const send = useCallback(() => {
-    if (!latest.current.draft.trim()) return
+    const now = latest.current
+    // A deliberate check never queues behind another reply or starts a dictation timer.
+    if (!now.draft.trim()) {
+      if (now.canSend && now.canCheck && !now.isInking()) {
+        hold()
+        setDraft('')
+        setEditing(false)
+        now.onSend('')
+      }
+      return
+    }
     clearTimeout(timer.current)
     setSending('due')
-  }, [])
+  }, [hold])
 
   const clear = useCallback(() => {
     hold()
+    setEditing(false)
     setDraft('')
   }, [hold])
 
   const restart = useCallback(() => {
+    if (!latest.current.draft) setEditing(false)
     if (latest.current.isLeaving) countDown()
   }, [countDown])
 
@@ -89,10 +107,10 @@ export function useReply(options: Options): Reply {
     if (latest.current.isInking()) return countDown()
     const text = latest.current.draft.trim()
     clear()
-    latest.current.onSend(text)
+    if (text) latest.current.onSend(text)
   }, [sending, options.canSend, clear, countDown])
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  return { draft, leaving: typeof sending === 'number' ? sending : null, isDue: sending === 'due', change, hold, send, restart, clear }
+  return { draft, editing, leaving: typeof sending === 'number' ? sending : null, isDue: sending === 'due', change, hold, send, restart, clear }
 }

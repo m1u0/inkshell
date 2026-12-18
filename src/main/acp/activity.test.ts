@@ -13,7 +13,7 @@ const call = {
   sessionUpdate: 'tool_call',
   toolCallId: 'first',
   name: 'call_mcp_tool',
-  args: { ServerName: server, ToolName: 'canvas_insert_svg' },
+  args: { ServerName: server, ToolName: 'canvas_place' },
   status: 'in_progress'
 }
 
@@ -32,7 +32,7 @@ it('emits changes only, never private text, and stops on the first visible chunk
     rawInput: { Arguments: { label: 'Series RC' } }
   })
   tracker.update({ ...call, sessionUpdate: 'tool_call_update' })
-  tracker.mcp('canvas_insert_svg', { label: 'Series RC' })
+  tracker.mcp('canvas_place', { label: 'Series RC' })
   tracker.update({ sessionUpdate: 'tool_call_update', toolCallId: 'first', status: 'completed' })
   tracker.update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Reply' } })
   tracker.update(call)
@@ -63,8 +63,7 @@ it('accepts a pending tool name before the arguments, then a label on MCP arriva
 it.each([
   ['canvas_inspect', 'inspecting'],
   ['canvas_insert_elements', 'drawing'],
-  ['canvas_insert_svg', 'drawing'],
-  ['canvas_insert_math', 'writing-math'],
+  ['canvas_place', 'drawing'],
   ['canvas_highlight', 'marking'],
   ['canvas_remove', 'erasing']
 ])('tracks %s when only MCP reports it', (name, kind) => {
@@ -89,7 +88,7 @@ it('waits for both identical MCP calls to finish without repeating the same acti
 it('ignores unknown tools and handles overlapping calls and a process restart', () => {
   const { tracker, events } = watch()
   tracker.sent(false, server)
-  tracker.call({ ...call, args: { ServerName: 'inkshell-canvas-1', ToolName: 'canvas_insert_svg' } })
+  tracker.call({ ...call, args: { ServerName: 'inkshell-canvas-1', ToolName: 'canvas_place' } })
   tracker.call({ ...call, args: { ToolName: 'canvas_unknown' } })
   expect(tracker.current.kind).toBe('thinking')
   tracker.call(call)
@@ -108,4 +107,14 @@ it('shows web search activity without exposing the query', () => {
   expect(tracker.current).toEqual({ kind: 'searching', about: null })
   tracker.update({ sessionUpdate: 'tool_call_update', toolCallId: 's', status: 'completed' })
   expect(events.map(event => event.kind)).toEqual(['thinking', 'searching', 'thinking'])
+})
+
+it('recognizes writing when Markdown arrives after the tool announcement', () => {
+  const { tracker } = watch()
+  tracker.sent(false, server)
+  tracker.call(call)
+  tracker.mcp('canvas_place', { content: 'Private draft', label: 'Capacitors' })
+  expect(tracker.current).toEqual({ kind: 'writing-math', about: 'Capacitors' })
+  tracker.call({ ...call, status: 'completed' })
+  expect(tracker.current.kind).toBe('thinking')
 })

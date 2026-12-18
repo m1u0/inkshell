@@ -181,5 +181,6 @@ it('accepts a 200,000 character message and rejects anything longer before savin
   }
   await expect(invoke(INVOKE.tutorSend, request)).rejects.toThrow('Reached storage')
   expect(() => invoke(INVOKE.tutorSend, { ...request, text: request.text + 'B' })).toThrow()
+  expect(() => invoke(INVOKE.tutorSend, { ...request, text: '  ' })).toThrow('A silent turn needs handwriting')
   expect(append).toHaveBeenCalledTimes(1)
 })

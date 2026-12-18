@@ -24,6 +24,7 @@ export interface CardHandle {
 interface Props {
   handle: RefObject<CardHandle | null>
   box: RefObject<HTMLTextAreaElement | null>
+  canCheck: boolean
   reply: Reply
   place: CardPlace | null
   onPlace(place: CardPlace): void
@@ -51,7 +52,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * The last message, on a card that stays where the student puts it. Expanded, it is a page with the whole conversation
  * and the board behind it.
  */
-export function TutorCard({ handle, box, reply, place: saved, onPlace, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
+export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
   const lane = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -284,7 +285,7 @@ export function TutorCard({ handle, box, reply, place: saved, onPlace, isExpande
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter' && (!event.shiftKey || event.metaKey)) {
       event.preventDefault()
-      reply.send()
+      if (!event.repeat) reply.send()
       return
     }
     if (reply.draft) {
@@ -310,6 +311,7 @@ export function TutorCard({ handle, box, reply, place: saved, onPlace, isExpande
           data-hidden={isCovered}
           data-inking={isInking}
           data-replying={replying}
+          data-check={canCheck && !reply.draft.trim()}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -325,14 +327,14 @@ export function TutorCard({ handle, box, reply, place: saved, onPlace, isExpande
                 <textarea
                   ref={box}
                   value={reply.draft}
-                  onChange={(event) => reply.change(event.target.value, event.target.dataset.pasted === 'true')}
+                  onChange={(event) => reply.change(event.target.value, event.target.dataset.pasted === 'true', (event.nativeEvent as InputEvent).inputType)}
                   onKeyDown={onKeyDown}
                   rows={1}
                   aria-label="Answer the tutor"
                   placeholder="Reply"
                   autoComplete="off"
                 />
-                <SendButton reply={reply} isBusy={isBusy} onStop={onStop} />
+                <SendButton canCheck={canCheck} reply={reply} isBusy={isBusy} onStop={onStop} />
               </div>
             </div>
           </div>

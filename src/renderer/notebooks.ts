@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Notebook, NotebookSummary } from '../shared/types'
 
 export interface Notebooks {
@@ -16,8 +17,8 @@ export interface Notebooks {
 }
 
 /**
- * The list of notebooks and the one that is open. `leave` saves the open board. It runs last, just before
- * the board is replaced, because the pen may still be writing while the next notebook loads.
+ * The list of notebooks and the one that is open. Save before requesting the next
+ * notebook, and once more for anything written while it loaded.
  */
 export function useNotebooks(leave: () => Promise<void>): Notebooks {
   const { notebooks } = window.inkshell
@@ -34,31 +35,44 @@ export function useNotebooks(leave: () => Promise<void>): Notebooks {
 
   /** If the open board cannot be saved, it stays open. */
   const turnTo = useCallback(
-    async (next: Notebook) => {
+    async (load: () => Promise<Notebook>) => {
+      await leave()
+      let next = await load()
+      // The old desk ignores events for the incoming notebook. Keep its
+      // snapshot current until the new desk takes over the subscription.
+      const stop = next.activeTurn && window.inkshell.tutor.onEvent((event) => {
+        if (event.notebookId !== next.id || event.turnId !== next.activeTurn?.turnId) return
+        if (event.type === 'activity') next = { ...next, activeTurn: { ...next.activeTurn, activity: event.activity } }
+        else if (event.type === 'text') next = { ...next, activeTurn: { ...next.activeTurn, text: event.text } }
+        else {
+          const messages = event.type !== 'error' && event.message ? [...next.messages, event.message] : next.messages
+          next = { ...next, activeTurn: null, messages }
+        }
+      })
       try {
         await leave()
       } catch (reason) {
         if (open) await notebooks.open(open.id)
         throw reason
+      } finally {
+        stop?.()
       }
-      setOpen(next)
+      flushSync(() => setOpen(next))
     },
     [notebooks, open, leave]
   )
 
   const openNotebook = useCallback(
     async (id: string) => {
-      if (id !== open?.id) await turnTo(await notebooks.open(id))
+      if (id !== open?.id) await turnTo(() => notebooks.open(id))
     },
     [notebooks, open?.id, turnTo]
   )
 
   const create = useCallback(async () => {
-    // Saved first, so the new notebook is the latest and heads the list.
-    await leave()
-    await turnTo(await notebooks.create())
+    await turnTo(() => notebooks.create())
     setDeleted(null)
-  }, [notebooks, leave, turnTo])
+  }, [notebooks, turnTo])
 
   const remove = useCallback(
     async (notebook: NotebookSummary) => {
@@ -66,7 +80,10 @@ export function useNotebooks(leave: () => Promise<void>): Notebooks {
       await notebooks.remove(notebook.id)
       setDeleted(notebook)
       const [next] = await notebooks.list()
-      if (next) setOpen(await notebooks.open(next.id))
+      if (next) {
+        const book = await notebooks.open(next.id)
+        flushSync(() => setOpen(book))
+      }
     },
     [notebooks, leave]
   )
@@ -74,7 +91,7 @@ export function useNotebooks(leave: () => Promise<void>): Notebooks {
   const restore = useCallback(
     async (notebook: NotebookSummary) => {
       await notebooks.restore(notebook.id)
-      await turnTo(await notebooks.open(notebook.id))
+      await turnTo(() => notebooks.open(notebook.id))
       setDeleted(null)
     },
     [notebooks, turnTo]

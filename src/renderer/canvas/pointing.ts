@@ -13,13 +13,13 @@ export interface Loop {
  * A big, closed stroke around something is pointing, not writing.
  * `marks` are points on everything else on the board.
  */
-export function isLoop(stroke: readonly Point[], marks: Iterable<Point>): boolean {
+export function isLoop(stroke: readonly Point[], marks: Iterable<Point>, zoom = 1): boolean {
   const first = stroke[0]
   const last = stroke.at(-1)
   if (!first || !last || stroke.length < 12) return false
   const box = boundsOf(stroke)
   const size = Math.max(box.width, box.height)
-  if (size < 56 || Math.min(box.width, box.height) < 24) return false
+  if (size * zoom < 56 || Math.min(box.width, box.height) * zoom < 24) return false
   if (Math.hypot(first[0] - last[0], first[1] - last[1]) > size * 0.4) return false
   for (const mark of marks) if (insidePolygon(mark, stroke)) return true
   return false

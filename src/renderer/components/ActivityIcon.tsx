@@ -12,6 +12,7 @@ const STROKES: Record<Activity['kind'], readonly string[]> = {
   reading: ['M2 11c2.4-4 5.400-6 9-6s6.600 2 9 6c-2.400 4-5.400 6-9 6s-6.600-2-9-6z', 'M11 8.300a2.700 2.700 0 1 1 0 5.400 2.700 2.700 0 0 1 0-5.400z'],
   // A magnifying glass.
   inspecting: ['M13.800 13.800a6 6 0 1 1 .1-.1z', 'M14 14l5 5'],
+  searching: ['M20 11a9 9 0 1 1-18 0 9 9 0 1 1 18 0', 'M2 11h18', 'M11 2c-5 5-5 13 0 18 5-5 5-13 0-18'],
   // The root of x.
   'writing-math': ['M2.500 12.500l2-1 3.200 6.500 3.800-14h8', 'M12.500 9l5 7', 'M17.500 9l-5 7'],
   // Axes, then a curve.

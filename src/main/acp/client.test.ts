@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { TurnActivity } from './activity'
+import { memorySchema } from './context'
 import { AcpClient, tutorError } from './client'
 import { startServer, type CanvasServer } from '../mcp/server'
 import { Sessions } from '../storage/sessions'
@@ -43,6 +44,7 @@ lines.on('line', async line=>{
       process.exit(1)
     }
     if(text.endsWith('timeout')) return
+    if(text.endsWith('compact')) update('context_compacted','')
     update('agent_thought_chunk','private')
     if(text.endsWith('inspect silently')) return inspect()
     update('agent_message_chunk','First')
@@ -121,11 +123,13 @@ afterEach(async () => {
 })
 it('warms a session and keeps only dialogue across a permitted MCP call', async () => {
   expect(await client.check()).toEqual({ state: 'ready' })
+  const profile = await readFile(join(root, 'tutor-profile', 'config', 'agents', 'inkshell.md'), 'utf8')
+  expect(profile).toContain('tools: [search_web]')
   const request = turn('question')
   const result = await client.run(request)
   expect(result.text).toBe('First part.\n\nWhy?')
   expect(request.text).toHaveBeenLastCalledWith(result.text)
-  expect(request.dispatch).toHaveBeenCalledWith({ type: 'capture', area: 'viewport' })
+  expect(request.dispatch).toHaveBeenCalledWith({ type: 'capture', area: 'viewport' }, expect.any(AbortSignal))
   expect(request.persist).toHaveBeenCalledWith('saved')
   expect(await calls()).toContain('set_config_option')
   await client.run({ ...turn('next'), mode: 'partner', sessionId: 'saved' })
@@ -149,6 +153,26 @@ it('gives each new route its own name in agy, including after a mode change', as
   const turns = log.filter((c) => c.method === 'session/prompt')
   expect(turns[0].text).toContain(`ServerName="${opens[1].server}"`)
   expect(turns[1].text).toContain(`ServerName="${opens[2].server}"`)
+})
+it('refreshes a tutor-only board after compaction and a memory round trip', async () => {
+  const { memory } = await client.run(turn('compact'))
+  const next = turn('continue')
+  next.memory = memorySchema.parse(JSON.parse(JSON.stringify(memory)))
+  next.sessionId = memory.sessionId
+  next.request.board.marks.push({
+    id: 'diagram', kind: 'svg', objectId: 'circuit', author: 'tutor', label: 'RC', changedAt: 0,
+    version: 1, color: null, bounds: { x: 10, y: 10, width: 80, height: 80 }
+  })
+  next.dispatch = async (command) => {
+    if (command.type !== 'capture' || typeof command.area === 'string')
+      return { ok: false, code: 'failed', message: 'unavailable' }
+    return { ok: true, type: 'capture', board: next.request.board,
+      image: { area: command.area, width: 304, height: 304, data: new Uint8Array([1]) } }
+  }
+  const result = await client.run(next)
+  expect(await calls()).toContain('Image 1 overview')
+  expect(result.memory.age).toBe(0)
+  expect(result.memory.marks).toEqual(next.request.board.marks)
 })
 it('restarts and resumes after a crash', async () => {
   const request = turn('crash')

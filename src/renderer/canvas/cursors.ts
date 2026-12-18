@@ -13,9 +13,9 @@ interface Shape {
 
 const circle = (across: number): string => `M${-across / 2} 0a${across / 2} ${across / 2} 0 1 0 ${across} 0a${across / 2} ${across / 2} 0 1 0 ${-across} 0Z`
 
-export function shapeOf(cursor: Cursor, width: PenWidth): Shape {
+export function shapeOf(cursor: Cursor, width: PenWidth, zoom = 1): Shape {
   // The mark the pen is about to make: its thickness, and its color.
-  if (cursor === 'dot') return { path: circle(amount(`--cursor-${width}`)), isSolid: true }
+  if (cursor === 'dot') return { path: circle(Math.max(2, Math.round(amount(`--cursor-${width}`) * zoom))), isSolid: true }
   // Easy to find and to line up. The middle stays open for the writing.
   if (cursor === 'crosshair') return { path: 'M0 -9V-4M0 4V9M-9 0H-4M4 0H9', isSolid: false }
   // The Mac's own pointer. This picture is only for the menu; on the board macOS draws it.
@@ -40,14 +40,15 @@ function pointer({ path, isSolid }: Shape, color: string, paper: string): string
  * The pointers for the pen and the eraser, as CSS values the board's styles choose from. macOS draws
  * them, so they never trail behind the hand the way something drawn on the page does.
  */
-export function useCursors(board: RefObject<HTMLElement | null>, cursor: Cursor, color: PenColor, width: PenWidth): void {
+export function useCursors(board: RefObject<HTMLElement | null>, cursor: Cursor, color: PenColor, width: PenWidth, zoom: number): void {
+  const dotScale = cursor === 'dot' ? Math.round(zoom * 10) / 10 : 1
   useEffect(() => {
     const draw = () => {
       const style = getComputedStyle(document.documentElement)
       const read = (name: string) => style.getPropertyValue(name).trim()
       const ink = read(color === 'ink' ? '--ink' : `--pen-${color}`)
       const paper = read('--paper')
-      const pen = cursor === 'arrow' ? 'default' : pointer(shapeOf(cursor, width), ink, paper)
+      const pen = cursor === 'arrow' ? 'default' : pointer(shapeOf(cursor, width, dotScale), ink, paper)
       // As wide as what it erases.
       const eraser = pointer({ path: circle(amount('--eraser') - amount('--cursor-line')), isSolid: false }, read('--ink'), paper)
       board.current?.style.setProperty('--pen-cursor', pen)
@@ -62,5 +63,5 @@ export function useCursors(board: RefObject<HTMLElement | null>, cursor: Cursor,
       theme.removeEventListener('change', draw)
       window.removeEventListener('resize', draw)
     }
-  }, [board, cursor, color, width])
+  }, [board, cursor, color, width, dotScale])
 }

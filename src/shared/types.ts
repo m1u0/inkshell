@@ -29,6 +29,7 @@ export interface TutorMark {
   objectId: string
   kind: 'math' | 'svg' | 'elements' | 'highlight'
   turnId: string
+  attemptId?: string
   label: string | null
   source: string | null
   createdAt: number
@@ -58,7 +59,7 @@ export interface Message {
 export interface Notebook extends NotebookSummary {
   /** The .excalidraw file as text. Null for a notebook nobody has drawn in yet. */
   scene: string | null
-  scroll: { x: number; y: number }
+  scroll: SaveNotebook['scroll']
   messages: Message[]
   /** A turn still running in the background, when a notebook is reopened before its reply finished. */
   activeTurn: { turnId: string; text: string; activity: Activity } | null
@@ -99,6 +100,7 @@ export interface Activity {
     | 'thinking'
     /** The tools, from the moment each call begins. */
     | 'inspecting'
+    | 'searching'
     | 'writing-math'
     | 'drawing'
     | 'marking'
@@ -132,7 +134,8 @@ export interface CanvasRequest {
 }
 
 /** Menu bar items the renderer carries out. Mode, model and export stay in main. */
-export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings' | 'conversation'
+export type ZoomAction = 'zoom-in' | 'zoom-out' | 'zoom-reset'
+export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings' | 'conversation' | ZoomAction
 
 type Unsubscribe = () => void
 

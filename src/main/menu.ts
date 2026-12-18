@@ -121,6 +121,10 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
         submenu: [
           action('Expand Conversation', 'conversation', 'CmdOrCtrl+E'),
           separator,
+          action('Zoom In', 'zoom-in', 'CmdOrCtrl+='),
+          action('Zoom Out', 'zoom-out', 'CmdOrCtrl+-'),
+          action('Actual Size', 'zoom-reset', 'CmdOrCtrl+0'),
+          separator,
           ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' as const }, separator]),
           { role: 'togglefullscreen' }
         ]

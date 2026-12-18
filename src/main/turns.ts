@@ -86,7 +86,8 @@ export class Turns {
           signal,
           activity: active.activity,
           persist: (id) => this.store.setSession(notebookId, id),
-          dispatch: (command) => this.canvas(notebookId, turnId, command, signal),
+          dispatch: (command, call) =>
+            this.canvas(notebookId, turnId, command, call ? AbortSignal.any([signal, call]) : signal),
           text: (text) => {
             active.text = text
             this.emit({ ...ids, type: 'text', text })

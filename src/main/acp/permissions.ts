@@ -26,13 +26,14 @@ export function decidePermission(params: unknown, server: string | undefined) {
     const { toolCall, options } = parsed.data
     const args = canvasArgs.safeParse(toolCall.args)
     const raw = canvasArgs.safeParse(toolCall.rawInput ?? toolCall.args)
-    const safe =
+    const canvas =
       toolCall.name === 'call_mcp_tool' &&
       args.success &&
       raw.success &&
       args.data.ServerName === server &&
       raw.data.ServerName === server &&
       args.data.ToolName === raw.data.ToolName
+    const safe = canvas || (!!server && toolCall.name === 'search_web')
     const option = options.find((o) => o.kind === (safe ? 'allow_once' : 'reject_once'))
     if (option) return { outcome: { outcome: 'selected', optionId: option.optionId } }
   }
@@ -66,7 +67,7 @@ description: Inkshell study tutor
 mainAgent: true
 excludeDefaultComponents: true
 inheritMcp: true
-tools: []
+tools: [search_web]
 ---
 # Instructions
 `
@@ -80,7 +81,7 @@ tools: []
         }
       })
     ),
-    // These helpers remain in agy's toolset even with tools: []. They may
+    // These helpers remain in agy's toolset even with an explicit list. They may
     // execute without a permission request, so reject before execution too.
     atomicWrite(
       join(config, 'hooks.json'),
@@ -90,7 +91,7 @@ tools: []
             {
               matcher:
                 '^(manage_task|list_resources|read_resource|run_command|view_file|write_to_file|invoke_subagent|read_url_content)$',
-              hooks: [{ type: 'command', command: `echo '{"decision":"deny","reason":"Canvas only"}'` }]
+              hooks: [{ type: 'command', command: `echo '{"decision":"deny","reason":"Use canvas tools or search_web"}'` }]
             }
           ]
         }

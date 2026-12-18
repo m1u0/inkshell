@@ -1,28 +1,31 @@
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
-import { bottom, right } from './geometry'
+import { CaptureUpdateAction } from '@excalidraw/excalidraw'
+import type { ExcalidrawImperativeAPI, NormalizedZoomValue } from '@excalidraw/excalidraw/types'
+import type { ZoomAction } from '../../shared/types'
+import { boundedScroll, nextZoom, zoomAt } from './view'
 import { contentOf } from './snapshot'
 
-/** Some of the work always stays in the window, so nobody can scroll away and get lost. */
-const KEEP_IN_VIEW = 120
-
-const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value))
-
 function moveBy(api: ExcalidrawImperativeAPI, dx: number, dy: number) {
-  const { scrollX, scrollY, width, height } = api.getAppState()
-  const content = contentOf(api) ?? { x: 0, y: 0, width, height }
+  const { scrollX, scrollY, zoom, width, height } = api.getAppState()
+  const view = { width, height, zoom, scrollX: scrollX + dx / zoom.value, scrollY: scrollY + dy / zoom.value }
+  api.updateScene({ appState: boundedScroll(view, contentOf(api)), captureUpdate: CaptureUpdateAction.NEVER })
+}
+
+export function zoomBoard(api: ExcalidrawImperativeAPI, action: ZoomAction | number, pointer?: WheelEvent) {
+  const state = api.getAppState()
+  const x = pointer ? pointer.clientX - state.offsetLeft : state.width / 2
+  const y = pointer ? pointer.clientY - state.offsetTop : state.height / 2
+  const target = typeof action === 'number' ? action : nextZoom(state.zoom.value, action)
+  const change = zoomAt(state, target, x, y)
+  if (change.zoom.value === state.zoom.value) return
+  const scroll = boundedScroll({ width: state.width, height: state.height, ...change }, contentOf(api))
   api.updateScene({
-    appState: {
-      scrollX: clamp(scrollX + dx, KEEP_IN_VIEW - right(content), width - KEEP_IN_VIEW - content.x),
-      scrollY: clamp(scrollY + dy, KEEP_IN_VIEW - bottom(content), height - KEEP_IN_VIEW - content.y)
-    }
+    appState: { ...scroll, zoom: { value: change.zoom.value as NormalizedZoomValue } },
+    captureUpdate: CaptureUpdateAction.NEVER
   })
 }
 
-/**
- * Moves the paper: two fingers on a trackpad, or hold Space and drag. A pen tablet has no wheel,
- * so Space is how the pen reaches more paper. The board always stays at 100%.
- */
-export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI): () => void {
+/** Two-finger scrolling and Space-drag pan. Chromium sends a pinch as Ctrl-wheel. */
+export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI, isInking: () => boolean): () => void {
   let space = false
   let grip: { id: number; x: number; y: number } | null = null
   const show = () => (host.dataset.pan = grip ? 'dragging' : space ? 'ready' : 'off')
@@ -30,11 +33,25 @@ export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI): () =
   const wheel = (event: WheelEvent) => {
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (event.ctrlKey || event.metaKey) return
-    moveBy(api, -event.deltaX, -event.deltaY)
+    if (isInking() || grip) return
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? host.clientHeight : 1
+    if (event.ctrlKey || event.metaKey) {
+      const factor = Math.exp(-event.deltaY * unit * (event.ctrlKey ? 0.01 : 0.003))
+      zoomBoard(api, api.getAppState().zoom.value * factor, event)
+    } else moveBy(api, -event.deltaX * unit, -event.deltaY * unit)
   }
 
+  const shortcuts: Record<string, ZoomAction> = { '+': 'zoom-in', '=': 'zoom-in', '-': 'zoom-out', '0': 'zoom-reset' }
   const keydown = (event: KeyboardEvent) => {
+    // Handle shortcuts delivered directly to the focused reply box, too.
+    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+      const action = shortcuts[event.key]
+      if (!action) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!isInking() && !grip) zoomBoard(api, action)
+      return
+    }
     if (event.key !== ' ' || event.metaKey || event.ctrlKey || event.altKey) return
     const active = document.activeElement
     if (active instanceof HTMLButtonElement || active instanceof HTMLInputElement) return

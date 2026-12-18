@@ -1,6 +1,6 @@
 import { CaptureUpdateAction, Excalidraw } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement, ExcalidrawFreeDrawElement } from '@excalidraw/excalidraw/element/types'
-import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps } from '@excalidraw/excalidraw/types'
+import type { ExcalidrawImperativeAPI, ExcalidrawInitialDataState, ExcalidrawProps, NormalizedZoomValue, Zoom } from '@excalidraw/excalidraw/types'
 import { type DragEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import '@excalidraw/excalidraw/index.css'
 import type { Notebook } from '../../shared/types'
@@ -46,6 +46,8 @@ interface Props {
   /** The student tapped empty paper with the select tool. */
   onSelectDone(): void
   onChange(): void
+  zoom: number
+  onZoomChange(scale: number): void
   onCanUndo(canUndo: boolean): void
 }
 
@@ -83,15 +85,22 @@ export function Whiteboard(props: Props) {
       viewBackgroundColor: 'transparent',
       scrollX: notebook.scroll.x,
       scrollY: notebook.scroll.y,
+      zoom: { value: (notebook.scroll.zoom ?? 1) as NormalizedZoomValue },
       currentItemRoughness: 0,
       currentItemStrokeColor: boardColor(color),
       currentItemStrokeWidth: strokeWidth(width)
     }
   }))
 
-  const follow = useCallback((x: number, y: number) => {
-    if (dots.current) dots.current.style.backgroundPosition = `${x}px ${y}px`
-    loopShape.current?.setAttribute('transform', `translate(${x} ${y})`)
+  const follow = useCallback((x: number, y: number, { value }: Zoom) => {
+    if (dots.current) {
+      const gap = amount('--dot-gap') * value
+      dots.current.style.opacity = String(Math.min(1, value * 1.5))
+      dots.current.style.backgroundSize = `${gap}px ${gap}px`
+      dots.current.style.backgroundPosition = `${x * value}px ${y * value}px`
+    }
+    loopShape.current?.setAttribute('transform', `scale(${value}) translate(${x} ${y})`)
+    latest.current.onZoomChange(value)
   }, [])
 
   useEffect(() => {
@@ -103,7 +112,7 @@ export function Whiteboard(props: Props) {
 
     const asLoop = (stroke: ExcalidrawFreeDrawElement): Loop | null => {
       const path = strokePoints(stroke)
-      return isLoop(path, marksOf(api.getSceneElements().filter((other) => other.id !== stroke.id))) ? { path } : null
+      return isLoop(path, marksOf(api.getSceneElements().filter((other) => other.id !== stroke.id)), api.getAppState().zoom.value) ? { path } : null
     }
     const loops = new Set<string>()
     const clearLoops = () =>
@@ -128,7 +137,7 @@ export function Whiteboard(props: Props) {
     }
 
     // Each may keep a press for itself, so the order matters: moving the paper, selecting, writing.
-    const detachPan = attachPan(element, api)
+    const detachPan = attachPan(element, api, () => inking)
     const detachLasso = attachLasso(element, api, {
       isActive: () => latest.current.tool === 'select',
       current: () => latest.current.loop,
@@ -184,8 +193,8 @@ export function Whiteboard(props: Props) {
     }
 
     const stopScroll = api.onScrollChange(follow)
-    const { scrollX, scrollY } = api.getAppState()
-    follow(scrollX, scrollY)
+    const { scrollX, scrollY, zoom } = api.getAppState()
+    follow(scrollX, scrollY, zoom)
     const stopUndo = watchUndo(element, (canUndo) => latest.current.onCanUndo(canUndo))
     latest.current.onReady(board)
 
@@ -205,7 +214,7 @@ export function Whiteboard(props: Props) {
     api.updateScene({ appState: { currentItemStrokeColor: boardColor(color), currentItemStrokeWidth: strokeWidth(width) } })
   }, [api, tool, color, width])
 
-  useCursors(host, cursor, color, width)
+  useCursors(host, cursor, color, width, props.zoom)
 
   const changed = useCallback(() => latest.current.onChange(), [])
 
@@ -223,7 +232,7 @@ export function Whiteboard(props: Props) {
         />
       </div>
       <svg className="board-loop" aria-hidden="true">
-        <path ref={loopShape} d={loop ? loopPath(loop.path) : ''} />
+        <path ref={loopShape} vectorEffect="non-scaling-stroke" d={loop ? loopPath(loop.path) : ''} />
       </svg>
     </div>
   )

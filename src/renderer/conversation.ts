@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Activity, Message, Notebook, TurnRequest, TutorErrorKind } from '../shared/types'
 import { amount } from './styles/tokens'
 
@@ -55,7 +55,7 @@ export function useConversation(notebook: Notebook, penRests: () => Promise<void
     if (last?.author === 'student') asked.current = { turnId: last.id, text: last.text }
   }
 
-  useEffect(
+  useLayoutEffect(
     () =>
       window.inkshell.tutor.onEvent((event) => {
         if (event.notebookId !== notebookId) return

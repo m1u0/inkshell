@@ -20,3 +20,11 @@ it.each([
 ])('denies spoofed tool calls', (call) => {
   expect(decidePermission({ toolCall: call, options }, server).outcome.optionId).toBe('reject_once')
 })
+
+it('allows native search on an active turn, without granting arbitrary URLs, files or commands', () => {
+  const request = (name: string) => ({ toolCall: { name, args: { Query: 'NIST' } }, options })
+  expect(decidePermission(request('search_web'), server).outcome.optionId).toBe('allow_once')
+  expect(decidePermission(request('search_web'), undefined).outcome.optionId).toBe('reject_once')
+  for (const name of ['read_url_content', 'run_command', 'view_file', 'write_to_file', 'search_web_extra'])
+    expect(decidePermission(request(name), server).outcome.optionId).toBe('reject_once')
+})

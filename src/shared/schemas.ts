@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 const finite = z.number().finite()
 
-/** Board coordinates (Excalidraw scene units). The board is always at 100%, so 1 unit is 1 CSS px. */
+/** Board coordinates stay in Excalidraw scene units, independent of the current zoom. */
 export const pointSchema = z.tuple([finite, finite])
 
 export const rectSchema = z.object({
@@ -57,6 +57,8 @@ export const boardStateSchema = z.object({
 /** The loop the student drew while answering. It goes with the words, then leaves the board. Not among the marks. */
 export const pointingSchema = z.object({
   bounds: rectSchema,
+  /** Only the Select tool supplies ids. A pointing gesture never does. */
+  selection: z.array(z.string()).optional(),
   path: z.array(pointSchema).min(3).max(400)
 })
 
@@ -87,11 +89,13 @@ export const previewSchema = z.object({
   path: z.string().max(200_000)
 })
 
+export const scrollSchema = z.object({ x: finite, y: finite, zoom: finite.min(0.25).max(4).optional() })
+
 export const saveNotebookSchema = z.object({
   notebookId: notebookIdSchema,
   /** A whole .excalidraw file as text. Crossing as text keeps a full board from stalling the pen. */
   scene: z.string().min(2),
-  scroll: z.object({ x: finite, y: finite }),
+  scroll: scrollSchema,
   preview: previewSchema.nullable()
 })
 
@@ -180,13 +184,16 @@ export const canvasCommandSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('highlight'),
     objectId: z.string(),
+    attemptId: z.string().optional(),
     target: rectSchema,
     style: z.enum(['box', 'underline', 'circle']),
     label: z.string().nullable()
   }),
   z.object({
     type: z.literal('remove'),
-    objectId: z.string()
+    objectId: z.string(),
+    /** Filled by main from this turn's lasso selection, never by the model. */
+    selection: z.array(boardMarkSchema).optional()
   })
 ])
 
@@ -205,6 +212,8 @@ export const canvasResultSchema = z.union([
     type: z.literal('placed'),
     objectId: z.string(),
     elementIds: z.array(z.string()),
+    fullyInView: z.boolean(),
+    replacedObjectIds: z.array(z.string()),
     bounds: rectSchema
   }),
   z.object({ ok: z.literal(true), type: z.literal('removed'), objectId: z.string() }),

@@ -8,6 +8,7 @@ const WORDS: Record<Activity['kind'], string> = {
   reading: 'Looking at your work',
   thinking: 'Thinking',
   inspecting: 'Taking a closer look',
+  searching: 'Searching the web',
   'writing-math': 'Writing on the board',
   drawing: 'Drawing',
   marking: 'Marking a spot',

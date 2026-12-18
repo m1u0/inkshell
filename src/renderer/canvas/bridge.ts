@@ -4,10 +4,12 @@ import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excali
 import type { CanvasCommand, CanvasRequest, CanvasResult, ElementSkeleton, Point, Rect, TutorMark } from '../../shared/types'
 import { amount } from '../styles/tokens'
 import { boxOf, tutorMark } from './elements'
-import { union } from './geometry'
+import { contains, overlaps, union } from './geometry'
 import { ring, underline } from './highlight'
 import { boardColor } from './ink'
+import { removeElements } from './lasso'
 import { findSpot, type Room } from './placement'
+import { screenToBoard, viewport } from './view'
 import { boardOf, capture, viewportOf, wholeBoard } from './snapshot'
 
 type Skeleton = NonNullable<Parameters<typeof convertToExcalidrawElements>[0]>[number]
@@ -37,6 +39,7 @@ export async function runCommand(api: ExcalidrawImperativeAPI, request: CanvasRe
     objectId,
     kind,
     turnId: request.turnId ?? '',
+    ...(command.type === 'highlight' && { attemptId: command.attemptId }),
     label,
     source,
     createdAt: Date.now()
@@ -48,8 +51,20 @@ export async function runCommand(api: ExcalidrawImperativeAPI, request: CanvasRe
     case 'insert-elements':
       return insertElements(api, command, sign('elements', command.label, null, command.objectId), roomOn(api, around))
     case 'highlight':
-      return highlight(api, command, sign('highlight', command.label, null, command.objectId))
+      return highlight(api, command, sign('highlight', command.label, null, command.objectId), roomOn(api, around))
     case 'remove':
+      if (command.selection?.length) {
+        const current = new Map(boardOf(api).marks.map((m) => [m.id, m]))
+        for (const { id, version, bounds } of command.selection) {
+          const live = current.get(id)
+          if (live?.author !== 'student' || live.kind !== 'ink' || live.version !== version ||
+              !contains(bounds, live.bounds) || !contains(live.bounds, bounds)) {
+            return { ok: false, code: 'failed', message: 'The selection changed. Nothing was erased.' }
+          }
+        }
+        removeElements(api, command.selection.map((m) => m.id))
+        return { ok: true, type: 'removed', objectId: command.objectId }
+      }
       return remove(api, command.objectId)
   }
 }
@@ -62,13 +77,14 @@ async function runCapture(api: ExcalidrawImperativeAPI, command: Insert<'capture
 }
 
 function roomOn(api: ExcalidrawImperativeAPI, around: Surroundings): Room {
-  const window = viewportOf(api)
-  const top = amount('--row-bottom')
+  const state = api.getAppState()
+  const window = viewport(state)
+  const top = amount('--row-bottom') / state.zoom.value
   const card = around.card()
   return {
     view: { ...window, y: window.y + top, height: window.height - top },
     marks: api.getSceneElements().map(boxOf),
-    card: card && { ...card, x: card.x + window.x, y: card.y + window.y }
+    card: card && screenToBoard(card, state)
   }
 }
 
@@ -76,9 +92,9 @@ function insertSvg(api: ExcalidrawImperativeAPI, command: Insert<'insert-svg'>, 
   const spot = findSpot(command, command.placement, room)
   const fileId = `tutor-${command.objectId}` as BinaryFileData['id']
   api.addFiles([{ id: fileId, mimeType: 'image/svg+xml', dataURL: svgUrl(command.svg), created: Date.now() }])
-  return place(api, mark, [
+  return place(api, mark, room, convertToExcalidrawElements([
     { type: 'image', fileId, status: 'saved', x: spot.x, y: spot.y, width: command.width * spot.scale, height: command.height * spot.scale } as Skeleton
-  ])
+  ]))
 }
 
 /** One byte at a time: a large drawing is too long to pass as arguments. */
@@ -86,25 +102,41 @@ const svgUrl = (svg: string) =>
   `data:image/svg+xml;base64,${btoa(Array.from(new TextEncoder().encode(svg), (byte) => String.fromCharCode(byte)).join(''))}` as BinaryFileData['dataURL']
 
 function insertElements(api: ExcalidrawImperativeAPI, command: Insert<'insert-elements'>, mark: TutorMark, room: Room): CanvasResult {
-  const box = union(convertToExcalidrawElements(command.elements.map((element) => skeleton(element, 0, 0))).map(boxOf))!
+  const elements = convertToExcalidrawElements(command.elements.map(skeleton))
+  const box = union(elements.map(boxOf))!
   // Exact coordinates are for annotating, so they are kept even over the student's work.
-  const spot = typeof command.placement === 'object' ? command.placement : findSpot(box, command.placement, room)
-  return place(api, mark, command.elements.map((element) => skeleton(element, spot.x - box.x, spot.y - box.y)))
+  const spot = typeof command.placement === 'object' ? { ...command.placement, scale: 1 } : findSpot(box, command.placement, room)
+  // Transform the measured group, including bound labels. Rebuilding smaller
+  // skeletons would let Excalidraw reflow the text outside the chosen spot.
+  const { scale } = spot
+  const placed = elements.map((element) => newElementWith(element, {
+    x: spot.x + (element.x - box.x) * scale,
+    y: spot.y + (element.y - box.y) * scale,
+    width: element.width * scale,
+    height: element.height * scale,
+    ...(element.type === 'text' && { fontSize: element.fontSize * scale }),
+    ...('points' in element && { points: element.points.map(([x, y]) => [x * scale, y * scale] as typeof element.points[number]) })
+  }))
+  return place(api, mark, room, placed)
 }
 
-function skeleton(element: ElementSkeleton, dx: number, dy: number): Skeleton {
+function skeleton(element: ElementSkeleton): Skeleton {
   const strokeColor = boardColor(element.color ?? 'ink')
-  const base = { x: element.x + dx, y: element.y + dy, strokeColor, strokeWidth: INK_STROKE, roughness: 0 }
+  const base = { x: element.x, y: element.y, strokeColor, strokeWidth: INK_STROKE, roughness: 0 }
   if (element.type === 'text') {
     return { ...base, type: 'text', text: element.text, fontSize: element.fontSize ?? 18, fontFamily: FONT_FAMILY.Helvetica } as Skeleton
   }
   const label = element.label ? { label: { text: element.label, fontSize: 16, fontFamily: FONT_FAMILY.Helvetica, strokeColor } } : {}
   const strokeStyle = element.dashed ? 'dashed' : 'solid'
-  if ('points' in element) return { ...base, ...label, strokeStyle, type: element.type, points: element.points } as unknown as Skeleton
+  if ('points' in element) {
+    // Only arrows support bound text. A headless arrow is a labeled line.
+    const line = element.type === 'line' && element.label ? { type: 'arrow', endArrowhead: null } : { type: element.type }
+    return { ...base, ...label, ...line, strokeStyle, points: element.points } as unknown as Skeleton
+  }
   return { ...base, ...label, strokeStyle, type: element.type, width: element.width, height: element.height } as Skeleton
 }
 
-function highlight(api: ExcalidrawImperativeAPI, command: Insert<'highlight'>, mark: TutorMark): CanvasResult {
+function highlight(api: ExcalidrawImperativeAPI, command: Insert<'highlight'>, mark: TutorMark, room: Room): CanvasResult {
   const stroke = { strokeColor: boardColor('mark'), strokeWidth: MARK_STROKE, roughness: 0 }
   const through = (points: Point[], extra: object): Skeleton => {
     const [x, y] = points[0]!
@@ -142,18 +174,14 @@ function highlight(api: ExcalidrawImperativeAPI, command: Insert<'highlight'>, m
     return [through([...loop.slice(0, -2), loop[0]!], wash), through(loop, {})]
   }
   // Amber always means the current question, so marks from earlier turns make way.
-  const stale = (element: ExcalidrawElement) => {
-    const old = tutorMark(element)
-    return old?.kind === 'highlight' && old.turnId !== mark.turnId
-  }
-  return place(api, mark, shapes(), stale)
+  return place(api, mark, room, convertToExcalidrawElements(shapes()))
 }
 
 function remove(api: ExcalidrawImperativeAPI, objectId: string): CanvasResult {
   const elements = api.getSceneElements()
   if (!elements.some((element) => tutorMark(element)?.objectId === objectId)) {
     return elements.some((element) => element.id === objectId)
-      ? { ok: false, code: 'not-yours', message: 'That is the student’s own work. You can only remove what you placed.' }
+      ? { ok: false, code: 'not-yours', message: 'Student ink must be explicitly selected for erasure.' }
       : { ok: false, code: 'not-found', message: `Nothing on the board has the id ${objectId}. The student may have erased it.` }
   }
   api.updateScene({
@@ -169,13 +197,21 @@ function remove(api: ExcalidrawImperativeAPI, objectId: string): CanvasResult {
 function place(
   api: ExcalidrawImperativeAPI,
   mark: TutorMark,
-  skeletons: Skeleton[],
-  clear: (element: ExcalidrawElement) => boolean = () => false
+  room: Room,
+  elements: readonly ExcalidrawElement[]
 ): CanvasResult {
-  const added = convertToExcalidrawElements(skeletons).map((element) =>
+  const added = elements.map((element) =>
     newElementWith(element, { groupIds: [mark.objectId], customData: { inkshell: mark } })
   )
-  const before = api.getSceneElementsIncludingDeleted().map((element) => (clear(element) ? newElementWith(element, { isDeleted: true }) : element))
+  const replaced = new Set<string>()
+  const before = api.getSceneElementsIncludingDeleted().map((element) => {
+    if (mark.kind !== 'highlight' || element.isDeleted) return element
+    const old = tutorMark(element)
+    if (old?.kind !== 'highlight' || (old.turnId === mark.turnId && old.attemptId === mark.attemptId)) return element
+    replaced.add(old.objectId)
+    return newElementWith(element, { isDeleted: true })
+  })
+  const bounds = union(added.map(boxOf))!
   api.updateScene({ elements: [...before, ...added], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
   fadeIn(api, new Set(added.map((element) => element.id)))
   return {
@@ -183,7 +219,9 @@ function place(
     type: 'placed',
     objectId: mark.objectId,
     elementIds: added.map((element) => element.id),
-    bounds: union(added.map(boxOf))!
+    bounds,
+    fullyInView: contains(room.view, bounds) && !(room.card && overlaps(room.card, bounds)),
+    replacedObjectIds: [...replaced]
   }
 }
 

@@ -41,7 +41,7 @@ export function useReply(options: Options): Reply {
   const [sending, setSending] = useState<number | 'due' | null>(null)
   const latest = useRef({ ...options, draft, isLeaving: false })
   useLayoutEffect(() => {
-    latest.current = { ...options, draft, isLeaving: typeof sending === 'number' }
+    latest.current = { ...options, draft, isLeaving: sending !== null }
   })
   useEffect(() => void latest.current.onDraft(draft), [draft])
   const timer = useRef(0)
@@ -86,10 +86,11 @@ export function useReply(options: Options): Reply {
 
   useEffect(() => {
     if (sending !== 'due' || !options.canSend) return
+    if (latest.current.isInking()) return countDown()
     const text = latest.current.draft.trim()
     clear()
     latest.current.onSend(text)
-  }, [sending, options.canSend, clear])
+  }, [sending, options.canSend, clear, countDown])
 
   useEffect(() => () => clearTimeout(timer.current), [])
 

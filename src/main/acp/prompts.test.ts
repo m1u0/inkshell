@@ -18,8 +18,8 @@ describe('tutor prompts', () => {
   const partner = systemPrompt('partner', 'inkshell-canvas-2')
 
   it('keeps both prompts concise and shares the core between modes', () => {
-    expect(words(socratic)).toBeLessThanOrEqual(635)
-    expect(words(partner)).toBeLessThanOrEqual(525)
+    expect(words(socratic)).toBeLessThanOrEqual(540)
+    expect(words(partner)).toBeLessThanOrEqual(430)
     expect(words(partner)).toBeLessThan(words(socratic))
     expect(socratic).not.toBe(partner)
   })
@@ -61,6 +61,10 @@ describe('tutor prompts', () => {
       expect(prompt).toContain('one highlight and a concise question is enough')
       expect(prompt).toContain('fill="none"')
       expect(prompt).toContain('#C07A00')
+      expect(prompt).toContain('650–850 board units wide')
+      expect(prompt).toContain('search_web')
+      expect(prompt).not.toContain('no image means nothing changed')
+      expect(prompt).not.toContain('compact width')
       for (const tool of TOOLS) expect(prompt).toContain(tool)
     }
   })

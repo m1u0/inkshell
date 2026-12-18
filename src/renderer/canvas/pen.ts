@@ -1,4 +1,4 @@
-import { mutateElement } from '@excalidraw/excalidraw'
+import { mutateElement, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawFreeDrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { Point } from '../../shared/types'
@@ -32,8 +32,8 @@ export function attachPen(host: HTMLElement, api: ExcalidrawImperativeAPI, event
   const drawStraight = (clientX: number, clientY: number) => {
     const stroke = live()
     if (!stroke) return
-    const { scrollX, scrollY, offsetLeft, offsetTop } = api.getAppState()
-    const end: Point = [clientX - offsetLeft - scrollX - stroke.x, clientY - offsetTop - scrollY - stroke.y]
+    const { x, y } = viewportCoordsToSceneCoords({ clientX, clientY }, api.getAppState())
+    const end: Point = [x - stroke.x, y - stroke.y]
     const points = straightLine([0, 0], end) as unknown as Local[]
     const pressure = stroke.pressures.length ? stroke.pressures.reduce((a, b) => a + b) / stroke.pressures.length : 0.5
     mutateElement(stroke, { points, pressures: stroke.simulatePressure ? [] : points.map(() => pressure) })
@@ -74,7 +74,7 @@ export function attachPen(host: HTMLElement, api: ExcalidrawImperativeAPI, event
     clearTimeout(hold)
     hold = window.setTimeout(() => {
       const stroke = live()
-      if (!stroke || !isNearlyStraight(stroke.points as unknown as Point[])) return
+      if (!stroke || !isNearlyStraight(stroke.points as unknown as Point[], api.getAppState().zoom.value)) return
       straight = true
       drawStraight(last[0], last[1])
     }, amount('--t-straighten'))

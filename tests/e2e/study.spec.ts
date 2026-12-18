@@ -2,6 +2,59 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './desk'
 
+test('the tutor can erase only explicitly selected ink and one undo restores it', async ({ desk }) => {
+  await desk.launch()
+  await desk.draw([600, 300], [700, 300])
+  await desk.draw([600, 400], [700, 400])
+  await desk.type('Erase ')
+  await desk.draw([580, 270], [740, 270], [740, 330], [580, 330], [580, 272])
+  await expect(desk.page.locator('.board-loop path')).toHaveAttribute('d', /^M/)
+  await desk.say('selection')
+  await expect(desk.page.locator('.message')).toContainText('Nothing erased')
+  await desk.menu('select')
+  await desk.tap([650, 300])
+  await desk.say('Erase selection')
+  await expect(desk.page.locator('.message').last()).toContainText('Selection erased')
+  await expect.poll(async () => (await desk.savedInk()).map(e => e.y)).toEqual([400])
+  await desk.menu('undo')
+  await desk.app.close()
+  expect((await desk.savedInk()).map(e => e.y)).toEqual([300, 400])
+})
+
+test('native groups fit the live viewport with bound line labels and report toolbar occlusion', async ({ desk }) => {
+  await desk.launch()
+  await desk.say('Draw fitted group')
+  await expect(desk.page.locator('.message')).toContainText('Fitted true, under toolbar false')
+  await desk.app.close()
+  const elements = await desk.saved()
+  expect(elements).toContainEqual(expect.objectContaining({ type: 'text', text: 'load', fontSize: 17 }))
+  expect(elements).toContainEqual(expect.objectContaining({ type: 'text', text: 'voltage', fontSize: 13.6 }))
+  expect(elements).toContainEqual(expect.objectContaining({
+    type: 'arrow', endArrowhead: null, width: 170, points: [[expect.closeTo(0, -1), 0], [expect.closeTo(170, -1), 0]]
+  }))
+})
+
+test('automatic highlight replacement clears the old object from persisted memory', async ({ desk }) => {
+  await desk.launch()
+  await desk.draw([600, 300], [720, 300])
+  await desk.say('First')
+  await expect(desk.page.locator('.message')).toContainText('What is')
+  await desk.draw([400, 400], [490, 400])
+  await desk.say('Second')
+  await expect(desk.page.locator('.message').last()).toContainText('What is')
+  const [folder] = await desk.folders()
+  const ids = async () => {
+    const { marks } = JSON.parse(await readFile(join(folder!, 'seen.json'), 'utf8'))
+    return marks.filter((m: { kind: string }) => m.kind === 'highlight').map((m: { objectId: string }) => m.objectId)
+  }
+  await expect.poll(async () => (await desk.saved()).filter(e => e.customData?.inkshell?.kind === 'svg').length).toBe(2)
+  await desk.app.close()
+  const saved = await desk.saved()
+  const highlights = saved.filter(e => e.customData?.inkshell?.kind === 'highlight')
+  expect(highlights.length).toBeGreaterThan(0)
+  expect(await ids()).toEqual([highlights[0]!.customData!.inkshell!.objectId])
+})
+
 test('a whole turn: write, ask, get an answer and marks on the board, and find it all after a restart', async ({ desk }) => {
   await desk.launch()
   await desk.draw([600, 300], [720, 300])

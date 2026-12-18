@@ -10,7 +10,7 @@ const attrs = new Set(
     'id x y x1 y1 x2 y2 dx dy width height cx cy r rx ry d points transform ' +
     'fill stroke stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset ' +
     'opacity fill-opacity stroke-opacity fill-rule clip-rule clip-path vector-effect text-anchor dominant-baseline ' +
-    'alignment-baseline font-size font-family font-weight font-style letter-spacing marker-start marker-mid marker-end ' +
+    'alignment-baseline baseline-shift font-size font-family font-weight font-style letter-spacing marker-start marker-mid marker-end ' +
     'offset stop-color stop-opacity gradientUnits gradientTransform markerWidth markerHeight refX refY orient markerUnits viewBox preserveAspectRatio color href xlink:href'
   ).split(' ')
 )
@@ -120,7 +120,8 @@ export function sanitizeSvg(source: string, requestedWidth?: number) {
   if (!dimensions?.['@_viewBox'] && !(size('width') > 0 && size('height') > 0))
     throw new Error('Add viewBox="0 0 width height" or explicit pixel width and height')
   const box = viewBox(dimensions?.['@_viewBox'] ?? '0 0 ' + size('width') + ' ' + size('height'))
-  const width = requestedWidth ?? Math.min(800, box.w)
+  const natural = size('width')
+  const width = requestedWidth ?? (natural > 0 ? natural : Math.min(800, box.w))
   const height = (width * box.h) / box.w
   if (!(width > 0 && height > 0 && width <= 4000 && height <= 4000))
     throw new Error('SVG must fit within 4000 × 4000')
@@ -128,7 +129,7 @@ export function sanitizeSvg(source: string, requestedWidth?: number) {
   const ids = new Map<string, XmlNode>()
   const refs = new Map<XmlNode, string[]>()
   // Emit only known names and escaped values. Never pass the input XML to an image decoder.
-  function emit(node: XmlNode, inDefinition = false): string {
+  function emit(node: XmlNode, inDefinition = false, inheritedStroke = 'none'): string {
     if (++count > 5000) throw new Error('Simplify SVG to fewer than 5000 nodes')
     const tag = Object.keys(node)[0]!
     if (tag === '#text') return escape(String(node[tag]))
@@ -165,7 +166,11 @@ export function sanitizeSvg(source: string, requestedWidth?: number) {
         refs.set(node, [...(refs.get(node) ?? []), ref])
       } else if (['fill', 'stroke', 'color', 'stop-color'].includes(name)) value = paint(value, name)
       else if (name === 'viewBox') value = viewBox(value).value
-      else if (/url\s*\(|[^\w\s.,()+%\-]/i.test(value)) throw new Error('Invalid SVG value for ' + name)
+      else if (name === 'font-family') {
+        value = value.replaceAll('&quot;', '"').replaceAll('&apos;', "'")
+        if (!value.split(',').every((part) => /^(?:[\w .-]+|"[\w .-]+"|'[\w .-]+')$/.test(part.trim())))
+          throw new Error('Invalid SVG font-family')
+      } else if (/url\s*\(|[^\w\s.,()+%\-]/i.test(value)) throw new Error('Invalid SVG value for ' + name)
       properties.set(name, value)
     }
     const [left, top] = box.value.split(' ').map(Number)
@@ -176,15 +181,18 @@ export function sanitizeSvg(source: string, requestedWidth?: number) {
         (Number(properties.get(axis) ?? 0) === start && Number(length?.replace(/px$/, '')) >= extent)
       )
     }
+    const stroke = properties.get('stroke') ?? inheritedStroke
     if (
       tag === 'rect' &&
       !inDefinition &&
       covers('x', 'width', left!, box.w) &&
       covers('y', 'height', top!, box.h)
-    )
-      return ''
+    ) {
+      if (stroke === 'none') return ''
+      properties.set('fill', 'none')
+    }
     const nested = inDefinition || tag === 'defs' || tag === 'marker' || tag === 'clipPath'
-    const body = (node[tag] as XmlNode[]).map((child) => emit(child, nested)).join('')
+    const body = (node[tag] as XmlNode[]).map((child) => emit(child, nested, stroke)).join('')
     return (
       '<' +
       tag +

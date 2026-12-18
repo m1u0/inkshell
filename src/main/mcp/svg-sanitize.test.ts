@@ -84,3 +84,18 @@ it.each([
     'stroke="' + expected + '" stroke-opacity=".4"'
   )
 })
+
+it('honors explicit pixel width, preserves frames and keeps their interiors transparent', () => {
+  const svg = '<svg width="300px" viewBox="0 0 10 6"><g stroke="black"><rect width="10" height="6"/></g></svg>'
+  expect(sanitizeSvg(svg)).toMatchObject({ width: 300, height: 180, svg: expect.stringContaining('<rect width="10" height="6" fill="none"') })
+  expect(sanitizeSvg(svg, 100)).toMatchObject({ width: 100, height: 60 })
+  expect(sanitizeSvg(svg.replace('300px', '100%')).width).toBe(10)
+  expect(() => sanitizeSvg(svg.replace('300px', '5000'))).toThrow(/4000/)
+})
+
+it('accepts quoted fonts and subscripts without accepting CSS or external references', () => {
+  const text = `<text font-family="'Times New Roman', &quot;Avenir&quot;, sans-serif">V<tspan baseline-shift="sub">in</tspan></text>`
+  expect(sanitizeSvg(wrap(text)).svg).toContain(text)
+  expect(() => sanitizeSvg(wrap('<text font-family="url(https://example.org)"/>'))).toThrow()
+  expect(() => sanitizeSvg(wrap('<text baseline-shift="url(#foo)"/>'))).toThrow()
+})

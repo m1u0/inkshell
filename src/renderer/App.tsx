@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Settings, TutorStatus } from '../shared/types'
+import type { Settings, TutorStatus, ZoomAction } from '../shared/types'
 import { useAutosave } from './canvas/autosave'
 import { runCommand } from './canvas/bridge'
 import type { PenColor, PenWidth } from './canvas/ink'
 import { removeElements } from './canvas/lasso'
 import type { Loop } from './canvas/pointing'
-import { boardOf, pointingAt, viewportOf } from './canvas/snapshot'
+import { boardOf, pointingAt } from './canvas/snapshot'
+import { boardToScreen } from './canvas/view'
+import { zoomBoard } from './canvas/pan'
 import { type Board, type Tool, Whiteboard } from './canvas/Whiteboard'
 import { CardNote } from './components/CardNote'
 import { NotebookMenu } from './components/NotebookMenu'
@@ -75,6 +77,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
   const [tool, setTool] = useState<Tool>('pen')
   const [loop, setLoop] = useState<Loop | null>(null)
   const [inking, setInking] = useState(false)
+  const [zoom, setZoom] = useState(notebook.scroll.zoom ?? 1)
   const [canUndo, setCanUndo] = useState(false)
   const [isExpanded, setExpanded] = useState(false)
 
@@ -136,16 +139,17 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
           const result = await runCommand(api, request, {
             card: () => card.current!.rect(),
             penRests,
-            isWanted: () => !cancelled.current.has(request.requestId)
+            isWanted: () => board.current?.api === api && !cancelled.current.has(request.requestId)
           })
           if (result.ok && result.type === 'placed') {
-            const { x, y } = viewportOf(api)
-            card.current!.reveal({ ...result.bounds, x: result.bounds.x - x, y: result.bounds.y - y })
+            card.current!.reveal(boardToScreen(result.bounds, api.getAppState()))
           }
           return result
         } catch (reason) {
           console.error(reason)
           return { ok: false, code: 'failed', message: `The board could not do that: ${reason instanceof Error ? reason.message : String(reason)}` }
+        } finally {
+          cancelled.current.delete(request.requestId)
         }
       }),
     [notebook.id, penRests]
@@ -175,7 +179,17 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     onMenu(null)
     card.current!.toggle()
   }
-  const actions = { undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create, pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser'), settings: toggleSettings, conversation: toggleConversation }
+  const changeZoom = (action: ZoomAction) => {
+    if (!board.current || board.current.isInking()) return
+    onMenu(null)
+    zoomBoard(board.current.api, action)
+  }
+  const actions = {
+    undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create,
+    pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser'),
+    settings: toggleSettings, conversation: toggleConversation,
+    'zoom-in': () => changeZoom('zoom-in'), 'zoom-out': () => changeZoom('zoom-out'), 'zoom-reset': () => changeZoom('zoom-reset')
+  }
   const latest = useRef(actions)
   useEffect(() => {
     latest.current = actions
@@ -230,6 +244,8 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
         onLoop={setLoop}
         onSelectDone={dropLoop}
         onChange={autosave.touch}
+        zoom={zoom}
+        onZoomChange={setZoom}
         onCanUndo={setCanUndo}
       />
       <TopRow
@@ -238,6 +254,8 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
         color={pen.color}
         canUndo={canUndo}
         isInking={inking}
+        zoom={zoom}
+        onZoom={changeZoom}
         menu={menu}
         onTitle={toggleNotebooks}
         onPen={() => {

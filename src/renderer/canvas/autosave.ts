@@ -17,12 +17,12 @@ export interface Autosave {
 }
 
 /** Changes whenever the board does. */
-const keyOf = (elements: readonly ExcalidrawElement[], x: number, y: number): string =>
-  `${x},${y};${elements.map((element) => `${element.id}:${element.version}`)}`
+const keyOf = (elements: readonly ExcalidrawElement[], x: number, y: number, zoom = 1): string =>
+  `${x},${y},${zoom};${elements.map((element) => `${element.id}:${element.version}:${element.versionNonce}`)}`
 
 const keyOfBoard = ({ api }: Board): string => {
-  const { scrollX, scrollY } = api.getAppState()
-  return keyOf(api.getSceneElements(), scrollX, scrollY)
+  const { scrollX, scrollY, zoom } = api.getAppState()
+  return keyOf(api.getSceneElements(), scrollX, scrollY, zoom.value)
 }
 
 /** Keeps one notebook's board on disk. */
@@ -30,29 +30,34 @@ export function useAutosave({ id: notebookId, scroll }: Pick<Notebook, 'id' | 's
   const timer = useRef(0)
   /** The board as it is on disk. Null until Excalidraw has loaded it, so an empty board is never saved over it. */
   const saved = useRef<string | null>(null)
+  const pending = useRef<Promise<void> | null>(null)
   const [isFailing, setFailing] = useState(false)
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
+    // A concurrent flush must observe the write's outcome, then re-read the
+    // board in case another stroke arrived while the write was in flight.
+    while (pending.current) await pending.current
     const now = board.current
     if (!now || saved.current === null) return
     const key = keyOfBoard(now)
     if (key === saved.current) return
-    const { scrollX, scrollY } = now.api.getAppState()
-    const before = saved.current
-    saved.current = key
+    const { scrollX, scrollY, zoom } = now.api.getAppState()
     try {
-      await window.inkshell.notebooks.save({
+      pending.current = window.inkshell.notebooks.save({
         notebookId,
         scene: sceneOf(now.api),
-        scroll: { x: scrollX, y: scrollY },
+        scroll: { x: scrollX, y: scrollY, zoom: zoom.value },
         preview: previewOf(now.api.getSceneElements())
       })
+      await pending.current
+      saved.current = key
       setFailing(false)
     } catch (reason) {
-      saved.current = before
       setFailing(true)
       throw reason
+    } finally {
+      pending.current = null
     }
   }, [notebookId, board])
 
@@ -61,14 +66,14 @@ export function useAutosave({ id: notebookId, scroll }: Pick<Notebook, 'id' | 's
       while (board.current?.isInking()) await new Promise((resolve) => setTimeout(resolve, 50))
       await flush()
       const now = board.current
-      if (!now || saved.current === null || (!now.isInking() && keyOfBoard(now) === saved.current)) return
+      if (!now || saved.current === null || (!pending.current && !now.isInking() && keyOfBoard(now) === saved.current)) return
     }
   }, [board, flush])
 
   const touch = useCallback(() => {
     if (!board.current) return
     // Against what was read, not what is there now: the pen may already have written something.
-    saved.current ??= keyOf(board.current.opened, scroll.x, scroll.y)
+    saved.current ??= keyOf(board.current.opened, scroll.x, scroll.y, scroll.zoom)
     clearTimeout(timer.current)
     const later = () => {
       timer.current = window.setTimeout(() => (board.current?.isInking() ? later() : void flush().catch(console.error)), amount('--t-save'))

@@ -19,7 +19,7 @@ Inkshell turns a screenless pen tablet + voice dictation (**Wispr Flow**) into a
 
 1. **Paper first, chrome quiet.** The whiteboard fills 100% of the window. The few controls sit on small translucent pills that stay put, so you always know where they are, and never cover your writing for long.
 2. **Ruthless v1 discipline.** Borrow proven experiential primitives (Excalidraw for ink, Wispr Flow for dictation, Antigravity ACP for Gemini 4 Neon, MathJax/KaTeX for math). Build only the thin, deeply polished seam that unites them.
-3. **Respect the pen and viewport.** Never steal focus mid-stroke, never move the paper when the tutor draws, and never allow the tutor to alter or delete student ink.
+3. **Respect the pen and viewport.** Never steal focus mid-stroke, never move the paper when the tutor draws, and limit tutor erasure to ink explicitly selected by the student.
 4. **Few colors, one meaning each.** Monochrome ink and paper; amber belongs to the tutor and always means "look here".
 5. **Craft over feature count.** Compact, harmonious spacing and smooth, interruptible motion. A small app that feels like Apple Freeform meets Linear is vastly better than a sprawling workbench.
 
@@ -31,7 +31,7 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 
 | Area | In Scope for v1 | Explicitly Out of Scope for v1 (Rationale) |
 |---|---|---|
-| **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, lasso select, eraser, undo; three inks, three widths; fixed 100% writing scale on a dot grid | Custom Metal canvas, custom stroke engine, shape tools, zoom levels, Excalidraw's own toolbar and properties panel |
+| **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, lasso select, eraser, undo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
 | **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low) with model and thinking-level menus | Separate Codex / Claude Code CLI adapters (Antigravity ACP already exposes Neon + Opus/Sonnet; provider abstraction can follow later) |
 | **Tutor Canvas Output** | Typeset LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
@@ -47,16 +47,16 @@ Electron apps feel "webby" when they ship generic SaaS toolbars, harsh opaque pa
 
 ### 3.1 Window & Native macOS Chrome
 
-- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }`. One persistent top row shares the traffic lights' center line: the notebook title on the left, the tools in the middle, settings on the right, each on a pill of translucent paper with a light blur, so writing that scrolls under them shows through softly. The whole row drags the window; the pills themselves stay clickable, and a press there never draws. In full screen, where there are no window buttons, the title moves to the left edge.
+- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }`. One persistent top row shares the traffic lights' center line: the notebook title on the left, the tools in the middle, zoom and settings on the right, each on a pill of translucent paper with a light blur, so writing that scrolls under them shows through softly. The whole row drags the window; the pills themselves stay clickable, and a press there never draws. In full screen, where there are no window buttons, the title moves to the left edge.
 - **Native materials & depth:** Crisp `0.5px` hairline edges and soft layered shadows instead of heavy borders. Full pills with a visible hover. Theme follows macOS (`nativeTheme`) unless the student picks Light or Dark in settings.
-- **Native macOS Menu Bar:** `Inkshell` (`Cmd+,` settings), `File` (`Cmd+N` new notebook, `Cmd+O` open notebook, `Cmd+S` export drawing, `Cmd+Shift+S` export image), `Edit` (`Cmd+Z` / `Cmd+Shift+Z`), `View` (`Cmd+E` expand conversation, full screen), `Canvas` (pen, select, eraser), `Tutor` (mode, model, thinking level), and `Window`.
+- **Native macOS Menu Bar:** `Inkshell` (`Cmd+,` settings), `File` (`Cmd+N` new notebook, `Cmd+O` open notebook, `Cmd+S` export drawing, `Cmd+Shift+S` export image), `Edit` (`Cmd+Z` / `Cmd+Shift+Z`), `View` (`Cmd+E` expand conversation, `Cmd+=` zoom in, `Cmd+−` zoom out, `Cmd+0` actual size, full screen), `Canvas` (pen, select, eraser), `Tutor` (mode, model, thinking level), and `Window`.
 - **Typography:** System `SF Pro` (`-apple-system, BlinkMacSystemFont`) for all UI, `16px` for the conversation (clearly larger than the `13px` title), and `KaTeX` / `Computer Modern` for mathematics in the card and on the board.
 
 ### 3.2 Spatial Layout
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●  ( RC Circuits & Laplace )        ( ✎  ⬚  ⌫  ↶ )                      (⚙) │  ← Persistent translucent pills
+│ ● ● ●  ( RC Circuits & Laplace )        ( ✎  ⬚  ⌫  ↶ )          ( − 100% + ) (⚙) │  ← Persistent translucent pills
 │ ┌──────────────────────────────┐ ⤢                                               │    (whole row drags the window)
 │ │ Your loop equation is sound. │ ← appears when the pointer comes near            │
 │ │ If V_in steps to 1 V, what   │                                                  │
@@ -91,7 +91,7 @@ Every interface value lives in `styles/tokens.css`; main repeats only the ink, a
 | Token | Light Mode ("Warm Paper") | Dark Mode ("Graphite") |
 |---|---|---|
 | Canvas surface | `#F7F6F2` (soft archival off-white) | `#17181B` (deep neutral graphite, never pure black) |
-| Dot grid | `rgba(30, 34, 43, 0.14)` at 24px spacing | `rgba(255, 255, 255, 0.085)` at 24px spacing |
+| Dot grid | `rgba(30, 34, 43, 0.14)` at 24 board units | `rgba(255, 255, 255, 0.085)` at 24 board units |
 | Pills | Paper at 78% + light blur | Paper at 78% + light blur |
 | Card | `#FDFDFC` | `#1D1E22` |
 | Ink / quiet text | `#1E222B` / `#62676F` | `#ECEDEF` / `#A0A5AE` |
@@ -106,10 +106,12 @@ A screenless tablet depends entirely on spatial predictability and muscle memory
 
 - **Pen-ready on launch:** Every notebook opens in **Freedraw** with crisp math-friendly defaults (thin-medium stroke, minimal roughness, high-contrast ink) on a subtle dot grid.
 - **The pen's own gestures:** The side button (and the far end of the pen) erases. Holding still for a moment at the end of a stroke straightens it into a line.
-- **Fixed writing scale:** The board always stays at 100%, preserving the hand-to-screen mapping. Two fingers on a trackpad, or Space and drag, move the paper, and some of the work always stays in the window, so nobody scrolls away and gets lost.
+- New notebooks open at **100%**. Each notebook remembers its last zoom and position. Pinch or Command-scroll over the board to zoom around the pointer. The top row, View menu, and `⌘+` / `⌘−` shortcuts zoom around the center. Click the percentage or press `⌘0` for actual size. Zoom ranges from 25% to 400%. The tutor card and toolbar stay the same size.
+- Pan with two fingers or Space-drag. At 100% there are 144 board units (six grid rows) above the starting view and half a window of space on either side, up to 720 units each. The limits expand to include existing work. The bottom follows the last line as you write, leaving room for the next step.
+- One board unit equals one CSS pixel at 100%. Ink, saved elements, tutor coordinates, and image mappings always use board units. The renderer converts screen positions for input, the toolbar, and the card.
 - **Select by drawing around:** The select tool draws a loop, or a tap picks up one thing; drag inside to move everything at once, and `Delete` removes it, each as one undo step.
 - **Pointing:** While asking, a big closed loop around something means "this"—also a selection loop, or one drawn in the moments before replying. It is sent to the tutor as a close-up and is never kept as ink.
-- **Viewport sovereignty:** Tutor drawings **never** pan or zoom the camera. They land on clear paper in view, away from the card, shrinking up to 70% to fit. Only a full page sends them below the work, and the tutor is told so it can say where.
+- **Viewport sovereignty:** Tutor drawings **never** pan or zoom the camera. They land on clear paper in view, away from the card, shrinking to 85% or 70% to fit. Only a full page sends them below the work, and the tutor is told so it can say where.
 - **Pointers that say what will happen:** For the pen, a dot sized and colored like the ink, a crosshair in the ink's color, or the plain macOS arrow; a ring as wide as what the eraser removes, and a hand over a selection. macOS draws them, so they never trail behind the hand.
 
 ### 3.6 Wispr Flow–First Composer Interaction
@@ -207,21 +209,21 @@ interface TutorMark {
 ```
 
 **Hard safety invariants:**
-1. **Student ink is immutable to the tutor.** `canvas_remove` refuses anything without the tutor's mark.
+1. **Selected ink only.** On a request to erase handwriting, `canvas_remove` can target the current turn’s Select-tool selection. Main supplies the stroke IDs. The renderer refuses the entire operation if any selected stroke has changed or disappeared. Pointing alone grants no access. One undo restores the selection.
 2. **Every tutor drawing is one undo step.** `Cmd+Z` cleanly removes any agent insertion as a whole.
 3. **Subtle arrival feedback.** New tutor objects fade in briefly (`260ms`), never as part of the undo history and never saved half done.
 4. **Amber means now.** A highlight in a new turn removes those from earlier turns, so the board only ever points at the current question.
 
 ### 5.2 Smart Collision-Free Placement Engine
 
-When the tutor omits explicit coordinates (or passes a semantic hint), Inkshell computes a clean position in world coordinates:
+Inkshell computes placement in board units. Toolbar and card bounds are converted at the current zoom.
 
 - Supported hints:
-  - `"below_work"` *(default for problems/follow-ups)*: `48px` below the visible work, left-aligned with it, leaving space for derivations.
-  - `"right_of_work"`: `64px` to the right of the visible work (side-by-side reference equations or Bode sketches).
+  - `"below_work"` *(default for problems/follow-ups)*: 48 units below the visible work, left-aligned with it, leaving space for derivations.
+  - `"right_of_work"`: 64 units to the right of the visible work (side-by-side reference equations or Bode sketches).
   - `"center_viewport"`: Centered in view (used on empty boards).
   - `{ x: number, y: number }`: Exact world coordinates. Editable elements are kept there even over the student's work (for annotating); math and SVG start there and move to clear paper like a hint.
-- **Collision sweep:** Checks against everything on the board (`28px` padding) and the card (`14px`), stepping downward (or rightward) in `40px` increments, then the nearest clear spot in view, then the same at 85% and 70% size. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
+- **Collision sweep:** Checks for clear space around the work (28 units) and the card (14 units). It steps down or right in 40-unit increments, then samples up to about 80 × 50 positions for a nearby opening. It repeats at 85% and 70% size if needed. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
 
 ### 5.3 Canvas Context Pipeline (Push + Pull)
 
@@ -229,7 +231,7 @@ To give Gemini 4 Neon clear vision of dense handwriting without wasting latency 
 
 1. **Memory of what was seen:** After each turn, Inkshell keeps what the tutor has seen (`seen.json`). The next message describes only the difference.
 2. **Automatic push on send:** A compact text header lists the viewport and the changes as rectangles in board units—`New`, `Changed`, `Erased`, `Moved`, removed tutor marks, the tutor's own objects, and a `Circled` area when the student pointed.
-3. **Pictures only when they help:** Crops of the changed work (older ink faded), an occasional overview, and a close-up of a circled area, each with an exact pixel-to-board formula so a highlight lands on the right term. No image is attached when nothing changed and nothing was pointed at.
+3. **Pictures only when they help:** Crops of the changed work (older ink faded), an occasional overview, and a close-up of a circled area, each with an exact pixel-to-board formula so a highlight lands on the right term. Unchanged boards normally need no image. A new or compacted session receives an overview. On large boards, handwriting visible only in a low-resolution overview stays eligible for a detail crop.
    ```text
    [Canvas Context]
    Viewport [0,0,1200,800]
@@ -262,8 +264,8 @@ Verified protocol capabilities used in v1:
 - **Model & Effort selection:** Defaults to Gemini 4 Neon at `low` thinking, for quick back-and-forth. The `Tutor` menu lists the models and thinking levels that `agy` reports (for Neon, `low | medium | high | xhigh`), and changes apply to the next turn.
 - **Session resumption:** Reopening a saved notebook calls `session/resume` / `session/load` with the persisted `acpSessionId`, keeping full conversational memory intact. Changing the tutor mode reopens the same session with the new instructions. If a conversation cannot be resumed, a new session is given the local transcript.
 - **Permission gate (`session/request_permission`):**
-  - **Auto-approve:** Only the six canvas tools on the active session's exact MCP server. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
-  - **Auto-deny:** Arbitrary shell commands, file access, web access, and `agy`'s built-in helpers, refused by the profile's settings and a pre-tool hook before they can run. Inkshell is a study studio, not a coding agent runner.
+  - Inkshell allows the six canvas tools on the active session’s exact MCP server and the built-in `search_web` tool. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
+  - Shell commands, file access, arbitrary URL reads, and unrelated agent helpers remain blocked. Search uses the isolated tutor profile and sends queries to the search provider.
 
 ### 6.2 Canvas MCP Server (6 Focused Tools)
 
@@ -272,11 +274,11 @@ Hosted in-process inside Electron Main on `127.0.0.1:<random-port>` using `@mode
 | Tool | Parameters | Behavior & Return Value |
 |---|---|---|
 | `canvas_inspect` | `scope: "viewport" \| "full" \| "region"`, `region?: { x, y, width, height }` | Captures the requested world area as PNG and returns the image block + layout header (viewport, tutor objects, pixel-to-board mapping). |
-| `canvas_insert_math` | `latex: string`, `label?: string`, `placement?: Placement`, `scale?: number` | Renders LaTeX → standalone vector SVG via `mathjax-full` in a worker that can be stopped, validates syntax, inserts as a crisp Excalidraw image element. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
-| `canvas_insert_svg` | `svg: string`, `label: string`, `width?: number`, `placement?: Placement` | Rebuilds the SVG from an allowlist of tags and attributes, requires a `viewBox` (or explicit pixel width and height), maps every color to ink or amber, and drops background rectangles. Ideal for circuits, Bode/function plots, free-body diagrams, waveforms. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
-| `canvas_insert_elements` | `elements: ElementSkeleton[]`, `label?: string`, `placement?: Placement` | Converts a strict subset of skeletons (`rectangle`, `ellipse`, `diamond`, `arrow`, `line`, `text`, in `ink` or `mark`) into real editable Excalidraw shapes, grouped. Great for block diagrams, labeled arrows, and annotations. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
-| `canvas_highlight` | `target: { x, y, width, height }`, `style?: "circle" \| "underline" \| "box"`, `label?: string` | Draws a hand-drawn amber loop, underline, or box around an exact term, removing highlights from earlier turns. Returns `{ objectId, elementIds, bounds, fullyInView }`. |
-| `canvas_remove` | `objectId: string` | Removes a previously placed **tutor-authored** object by `objectId`. Rejects any attempt to remove student elements. |
+| `canvas_insert_math` | `latex: string`, `label?: string`, `placement?: Placement`, `scale?: number` | Renders LaTeX → standalone vector SVG via `mathjax-full` in a worker that can be stopped, validates syntax, inserts as a crisp Excalidraw image element. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
+| `canvas_insert_svg` | `svg: string`, `label: string`, `width?: number`, `placement?: Placement` | Rebuilds the SVG from an allowlist of tags and attributes, requires a `viewBox` (or explicit pixel width and height), maps every color to ink or amber, and drops background rectangles. Ideal for circuits, Bode/function plots, free-body diagrams, waveforms. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
+| `canvas_insert_elements` | `elements: ElementSkeleton[]`, `label?: string`, `placement?: Placement` | Converts a strict subset of skeletons (`rectangle`, `ellipse`, `diamond`, `arrow`, `line`, `text`, in `ink` or `mark`) into real editable Excalidraw shapes, grouped. Great for block diagrams, labeled arrows, and annotations. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
+| `canvas_highlight` | `target: { x, y, width, height }`, `style?: "circle" \| "underline" \| "box"`, `label?: string` | Draws a hand-drawn amber loop, underline, or box around an exact term, removing highlights from earlier turns. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
+| `canvas_remove` | `objectId: string` | Removes a previously placed **tutor-authored** object by `objectId`. The reserved ID `selection` removes only unchanged student strokes selected for this turn. |
 
 **Validation & Self-Healing:** If Neon passes malformed LaTeX or invalid SVG (no size, syntax error, unsupported element), the MCP tool returns a crisp `isError: true` message explaining the exact issue—allowing Neon to correct and retry within the same turn without putting broken artifacts on the student's board.
 
@@ -297,8 +299,8 @@ Two lightweight modes, chosen in the `Tutor` menu (default: **Socratic**):
 Concise instructions appended via `_meta.antigravity.systemPrompt.append`:
 
 1. **Separate dialogue from paper:** Board actions first, then one reply of 2–5 sentences with at most one question. Equations and figures go on the board; prose never does.
-2. **Leave room to think:** Draw the setup, blank axes, or half a figure for the student's pen to finish, with open space below.
-3. **Point, don't overwrite:** For a slip, one amber `canvas_highlight` around the exact term and a short question—never rewrite the student's work.
+2. **Leave room to think:** Aim for diagrams 650–850 board units wide with room below for handwriting. Leave the setup, blank axes, or half a figure for the student to finish.
+3. **Point to a slip** with one amber `canvas_highlight` around the exact term and a short question.
 4. **Be honest about ambiguity:** Ask briefly when a handwritten symbol is unclear, or when speech and ink disagree. Expect dictation homophones ("src" for $sRC$).
 5. **High-craft technical SVGs:** Explicit `viewBox`, `2px` ink strokes, standard IEEE symbols, `14–16px` labels, generous padding, at most one amber focus.
 6. **Honest about tools:** If a drawing fails, retry once or continue in words, without claiming it worked.
@@ -317,7 +319,7 @@ No database or native binaries needed in v1. Each notebook is a clean, inspectab
 ├── removed/                           # Deleted notebooks, kept for undo, moved to the Trash on quit
 └── sessions/
     └── <notebook-uuid>/
-        ├── meta.json                  # Title, timestamps, preview, acpSessionId, scroll position
+        ├── meta.json                  # Title, timestamps, preview, acpSessionId, scroll position and zoom
         ├── scene.excalidraw           # Standard Excalidraw v2 JSON + binary files map
         ├── messages.json              # The conversation
         └── seen.json                  # What the tutor has already seen of the board
@@ -400,7 +402,7 @@ inkshell/
 │   │   │   ├── context.ts             # What goes with a message: changes since last time, not the whole board
 │   │   │   ├── vision.ts              # Which parts of the board to picture, and how closely
 │   │   │   ├── activity.ts            # What the tutor is doing, without its private thoughts
-│   │   │   └── permissions.ts         # Canvas tools only; everything else is refused
+│   │   │   └── permissions.ts         # Canvas tools and web search
 │   │   ├── mcp/
 │   │   │   ├── server.ts              # Authenticated 127.0.0.1 MCP server
 │   │   │   ├── tools.ts               # The six `canvas_*` tools
@@ -424,7 +426,8 @@ inkshell/
 │       ├── canvas/
 │       │   ├── Whiteboard.tsx         # Excalidraw host: tools, pen, loop
 │       │   ├── pen.ts                 # Side button erases; holding still straightens a line
-│       │   ├── pan.ts                 # Wheel, or Space and drag; the work never leaves the window
+│       │   ├── pan.ts                 # Trackpad, wheel, and Space-drag navigation
+│       │   ├── view.ts                # Zoom, pan limits and coordinate conversions
 │       │   ├── lasso.ts               # Select tool: draw around, drag to move
 │       │   ├── pointing.ts            # Circling while answering means "this", and is never ink
 │       │   ├── straighten.ts, history.ts, ink.ts
@@ -437,7 +440,7 @@ inkshell/
 │       │   ├── cursors.ts             # The pointers for the pen and the eraser, drawn by macOS
 │       │   └── elements.ts, geometry.ts
 │       ├── components/
-│       │   ├── TopRow.tsx             # Title, pen, select, eraser, undo, settings
+│       │   ├── TopRow.tsx             # Title, pen, select, eraser, undo, zoom, settings
 │       │   ├── PenMenu.tsx            # Color and thickness
 │       │   ├── SettingsMenu.tsx       # Theme and cursor
 │       │   ├── NotebookMenu.tsx       # Open, create, rename, delete, undo delete
@@ -480,7 +483,7 @@ inkshell/
 *Goal: An app you genuinely love opening and writing math in, even before connecting AI.*
 - Scaffold `electron-vite` + React 18 + TypeScript + plain CSS tokens + `@excalidraw/excalidraw`.
 - Configure native macOS window (`hiddenInset`, traffic light alignment, native menu bar, Light/Dark system sync).
-- Strip Excalidraw web chrome; build the persistent top row (title, tools, settings), the pen menu, Warm Paper / Graphite palettes, the dot grid, Freedraw defaults, the fixed writing scale, and the pen's side-button eraser and line straightening.
+- Strip Excalidraw web chrome; build the persistent top row (title, tools, settings), the pen menu, Warm Paper / Graphite palettes, the dot grid, Freedraw defaults, per-notebook zoom, and the pen's side-button eraser and line straightening.
 - Implement the atomic local notebook store, the notebook menu (new, open, rename, delete, undo delete), and `File → Export`.
 
 ### Milestone 2 — Antigravity Socratic Tutor & Wispr Flow Loop ✓

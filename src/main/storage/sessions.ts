@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join, parse } from 'node:path'
 import { z } from 'zod'
-import { notebookIdSchema, previewSchema, sceneSchema } from '../../shared/schemas'
+import { notebookIdSchema, previewSchema, sceneSchema, scrollSchema } from '../../shared/schemas'
 import type { Message, Notebook, NotebookSummary, RenameNotebook, SaveNotebook } from '../../shared/types'
 import { memorySchema, type Memory } from '../acp/context'
 import { Settings, atomicWrite, readJson } from './settings'
@@ -15,7 +15,7 @@ const metaSchema = z.object({
   updatedAt: z.number(),
   preview: previewSchema.nullable().default(null),
   acpSessionId: z.string().nullable().default(null),
-  scroll: z.object({ x: z.number(), y: z.number() }).default({ x: 0, y: 0 })
+  scroll: scrollSchema.default({ x: 0, y: 0 })
 })
 type Meta = z.infer<typeof metaSchema>
 const messageSchema = z.object({

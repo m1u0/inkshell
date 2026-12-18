@@ -18,6 +18,8 @@ const dispatch = vi.fn(async (command: CanvasCommand): Promise<CanvasResult> => 
     type: 'placed',
     objectId: command.objectId,
     elementIds: ['x'],
+    fullyInView: true,
+    replacedObjectIds: [],
     bounds: { x: 1, y: 2, width: 3, height: 4 }
   }
 })
@@ -76,12 +78,41 @@ it('passes vectors through to the correct notebook and exposes placement', async
   const result = await call('canvas_insert_math', { latex: 'a^2+b^2' })
   expect(JSON.parse(result.content[0].text).bounds.x).toBe(1)
   expect(dispatch).toHaveBeenCalledWith(
-    expect.objectContaining({ type: 'insert-svg', svg: expect.stringContaining('<path') })
+    expect.objectContaining({ type: 'insert-svg', svg: expect.stringContaining('<path') }), expect.any(AbortSignal)
   )
   const other = vi.fn(dispatch)
   route = server.route(() => other)
   await call('canvas_inspect', { scope: 'full' })
-  expect(other).toHaveBeenCalledWith({ type: 'capture', area: 'full' })
+  expect(other).toHaveBeenCalledWith({ type: 'capture', area: 'full' }, expect.any(AbortSignal))
+})
+
+it('aborts a waiting drawing on HTTP disconnect without cancelling the next call', async () => {
+  const controller = new AbortController()
+  const aborted = vi.fn()
+  route = server.route(() => async (command, signal) => {
+    if (command.type !== 'highlight') return dispatch(command)
+    await new Promise<void>((resolve) => {
+      signal!.addEventListener('abort', () => {
+        aborted()
+        resolve()
+      }, { once: true })
+      controller.abort()
+    })
+    return { ok: false, code: 'failed', message: 'cancelled' }
+  })
+  const response = fetch(route.config.url, {
+    method: 'POST',
+    signal: controller.signal,
+    headers: {
+      'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+      authorization: route.config.headers[0]!.value
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call',
+      params: { name: 'canvas_highlight', arguments: { target: { x: 1, y: 2, width: 10, height: 20 } } } })
+  })
+  await expect(response).rejects.toMatchObject({ name: 'AbortError' })
+  await vi.waitFor(() => expect(aborted).toHaveBeenCalledOnce())
+  expect((await call('canvas_inspect', { scope: 'full' })).content[0].text).toContain('Empty area')
 })
 
 it('never hands a late MathJax result to the next turn', async () => {

@@ -18,6 +18,15 @@ function pad(r: Rect, x: number, y = x): Rect {
   return { x: r.x - x, y: r.y - y, width: r.width + 2 * x, height: r.height + 2 * y }
 }
 
+function pixelBounds(area: Rect): Rect {
+  const x = Math.floor(area.x)
+  const y = Math.floor(area.y)
+  return { x, y, width: Math.ceil(right(area)) - x, height: Math.ceil(bottom(area)) - y }
+}
+
+const sameBounds = (a: Rect, b: Rect) =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+
 export function objects(marks: BoardMark[]) {
   const grouped = new Map<string, BoardMark>()
   for (const mark of marks) {
@@ -58,7 +67,8 @@ export function diffBoard(seen: BoardMark[], marks: BoardMark[]) {
     remaining.delete(mark.id)
     if (mark.author === 'tutor') continue
     if (!previous) added.push(mark)
-    else if (mark.version === previous.version) known.push(mark)
+    // A lasso preview and its final drop can have the same version.
+    else if (mark.version === previous.version && sameBounds(previous.bounds, mark.bounds)) known.push(mark)
     else if (translated(previous.bounds, mark.bounds)) {
       translatedIds.add(mark.id)
       // All strokes in the same drag share one displacement. Round only
@@ -95,31 +105,47 @@ export function diffBoard(seen: BoardMark[], marks: BoardMark[]) {
       (mark) => overlaps(pad(move.to, 60), mark.bounds) && !overlaps(pad(move.from, 60), mark.bounds)
     )
   )
-  return { added, changed, erased, known, tutor, removedTutor, moved, juxtaposed }
+  return { added, changed, erased, known, tutor, removedTutor, moved, juxtaposed, translatedIds }
 }
 
 export type Changes = ReturnType<typeof diffBoard>
+
+const edge = (area: Rect) => Math.max(area.width, area.height)
+const MAX_DETAIL = 1250
+export const DETAIL_PIXELS = 2560
 
 // Group by writing time, with a wider tolerance along a line than between
 // lines. Short strokes (minus signs, dots) can join a nearby taller symbol.
 export function writingGroups(marks: BoardMark[]) {
   const groups: { bounds: Rect; last: number }[] = []
   for (const mark of marks.toSorted((a, b) => a.changedAt - b.changedAt)) {
-    const recent = groups
-      .slice(-8)
-      .reverse()
-      .find(
-        (group) => mark.changedAt - group.last < 15000 && overlaps(pad(group.bounds, 72, 10), mark.bounds)
-      )
-    if (recent) {
-      recent.bounds = union(recent.bounds, mark.bounds)
-      recent.last = mark.changedAt
-    } else groups.push({ bounds: mark.bounds, last: mark.changedAt })
+    let bounds = mark.bounds
+    for (let i = groups.length - 1; i >= Math.max(0, groups.length - 8); i--) {
+      const group = groups[i]!
+      if (mark.changedAt - group.last >= 15000) break
+      if (!overlaps(pad(group.bounds, 72, 10), bounds)) continue
+      const together = union(group.bounds, bounds)
+      if (edge(together) > MAX_DETAIL) continue
+      bounds = together
+      groups.splice(i, 1)
+      break
+    }
+    groups.push({ bounds, last: mark.changedAt })
   }
   return groups.map((group) => group.bounds)
 }
 
-function includeLine(region: Rect, marks: BoardMark[]) {
+function includeLine(region: Rect, marks: BoardMark[], parents: BoardMark[]) {
+  let area = region
+  const include = (box: Rect) => {
+    const together = union(area, box)
+    if (edge(together) <= MAX_DETAIL) area = together
+  }
+  // Give the parent drawing priority over nearby words. Only expand near
+  // the edit itself, never recursively through a page of neighboring lines.
+  const near = pad(region, 40)
+  for (const { bounds } of parents) if (overlaps(near, bounds)) include(bounds)
+  for (const { bounds } of marks) if (overlaps(near, bounds)) include(bounds)
   // Grow sideways through connected words. Keep the original vertical band
   // fixed so descenders cannot cascade into every subsequent line.
   const band = pad(region, 0, 13)
@@ -128,9 +154,8 @@ function includeLine(region: Rect, marks: BoardMark[]) {
     .filter((box) => bottom(box) >= band.y && box.y <= bottom(band) && box.height < 180 && box.width < 1100)
   const left = line.filter((box) => box.x < region.x).sort((a, b) => right(b) - right(a))
   const rest = line.filter((box) => box.x >= region.x).sort((a, b) => a.x - b.x)
-  let area = region
   for (const box of [...left, ...rest]) {
-    if (right(box) >= area.x - 80 && box.x <= right(area) + 80) area = union(area, box)
+    if (right(box) >= area.x - 80 && box.x <= right(area) + 80) include(box)
   }
   return pad(area, 36, 40)
 }
@@ -142,7 +167,6 @@ export interface Crop {
   faint?: string[]
 }
 
-const edge = (area: Rect) => Math.max(area.width, area.height)
 const pixels = (area: Rect) => area.width * area.height
 
 function mergeNearby(regions: Rect[]) {
@@ -151,7 +175,7 @@ function mergeNearby(regions: Rect[]) {
     const last = merged.at(-1)
     if (last) {
       const together = union(last, area)
-      if (edge(together) <= 1250 && pixels(together) <= 1.4 * (pixels(last) + pixels(area))) {
+      if (edge(together) <= MAX_DETAIL && pixels(together) <= 1.4 * (pixels(last) + pixels(area))) {
         merged[merged.length - 1] = together
         continue
       }
@@ -170,39 +194,44 @@ export function chooseCrops(board: BoardState, changes: Changes, age: number, po
     const content = pad(board.marks.map((mark) => mark.bounds).reduce(union), 36)
     const outside = student.some((mark) => !contains(board.viewport, mark.bounds))
     const refresh =
+      age < 0 ||
       !changes.known.length ||
       age >= 7 ||
       outside ||
       changes.changed.length + changes.erased.length > Math.max(12, changes.known.length / 2)
     const groups = [...writingGroups(subjects), ...changes.juxtaposed.map((move) => move.to)]
-    const work = mergeNearby(groups.slice(-32).map((group) => includeLine(group, board.marks)))
+    const parents = [...changes.tutor.values()]
+    const work = mergeNearby(groups.slice(-32).map((group) => includeLine(group, board.marks, parents)))
     const whole =
       refresh ||
       work.length > 3 ||
       groups.length > 32 ||
       work.reduce((sum, area) => sum + pixels(area), 0) > pixels(content) * 0.8
+    const detail = !whole || edge(content) > 1350
+    const oldInk = changes.known.filter((mark) => !changes.translatedIds.has(mark.id))
     if (whole && !(close && contains(close, content))) {
-      crops.push({ kind: 'overview', area: content, maxEdge: 2048 })
+      const faint = !detail && student.length ? oldInk.map((mark) => mark.id) : []
+      crops.push({ kind: 'overview', area: content, maxEdge: 2048, faint: faint.length ? faint : undefined })
     }
     // An overview already at handwriting resolution doubles as the detail.
     // On wide boards keep a separate high-density crop for the latest lines.
-    if (!whole || edge(content) > 1350) {
+    if (detail) {
       for (const area of work.slice(-3)) {
-        if (close && contains(close, area)) continue
+        if (close && edge(close) <= DETAIL_PIXELS && contains(close, area)) continue
         if (!board.marks.some((mark) => overlaps(mark.bounds, area))) continue
-        const old = changes.known.filter((mark) => overlaps(mark.bounds, area))
+        const old = oldInk.filter((mark) => overlaps(mark.bounds, area))
         const emphasize = student.some((mark) => overlaps(area, mark.bounds))
         const faint = emphasize ? old.map((mark) => mark.id) : []
-        crops.push({ kind: 'work', area, maxEdge: 2560, faint: faint.length ? faint : undefined })
+        crops.push({ kind: 'work', area, maxEdge: DETAIL_PIXELS, faint: faint.length ? faint : undefined })
       }
     }
-  } else if (age < 0 && board.marks.length && !pointing) {
+  } else if (age < 0 && board.marks.length) {
     crops.push({
       kind: 'overview',
       area: pad(board.marks.map((mark) => mark.bounds).reduce(union), 36),
       maxEdge: 2048
     })
   }
-  if (close) crops.push({ kind: 'close-up', area: close, maxEdge: 2560 })
-  return crops
+  if (close) crops.push({ kind: 'close-up', area: close, maxEdge: DETAIL_PIXELS })
+  return crops.map((crop) => ({ ...crop, area: pixelBounds(crop.area) }))
 }

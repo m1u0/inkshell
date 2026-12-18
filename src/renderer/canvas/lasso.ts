@@ -1,4 +1,4 @@
-import { CaptureUpdateAction, newElementWith } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, newElementWith, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { Point, Rect } from '../../shared/types'
@@ -64,8 +64,8 @@ export function attachLasso(host: HTMLElement, api: ExcalidrawImperativeAPI, eve
   let gesture: { id: number; from: Point; path: Point[]; moving: Moving | null; moved: boolean } | null = null
 
   const at = (event: PointerEvent): Point => {
-    const { scrollX, scrollY, offsetLeft, offsetTop } = api.getAppState()
-    return [event.clientX - offsetLeft - scrollX, event.clientY - offsetTop - scrollY]
+    const { x, y } = viewportCoordsToSceneCoords(event, api.getAppState())
+    return [x, y]
   }
 
   const replace = (moving: Moving, change: (start: ExcalidrawElement) => ExcalidrawElement, captureUpdate: 'IMMEDIATELY' | 'EVENTUALLY') =>
@@ -116,7 +116,7 @@ export function attachLasso(host: HTMLElement, api: ExcalidrawImperativeAPI, eve
     if (!gesture && events.isActive()) host.dataset.grip = grabbable(at(event)) ? 'ready' : 'off'
     if (event.pointerId !== gesture?.id) return
     const point = at(event)
-    if (!gesture.moved && Math.hypot(point[0] - gesture.from[0], point[1] - gesture.from[1]) < TAP) return
+    if (!gesture.moved && Math.hypot(point[0] - gesture.from[0], point[1] - gesture.from[1]) < TAP / api.getAppState().zoom.value) return
     gesture.moved = true
     if (gesture.moving) events.draw(shift(point, gesture.moving, gesture.from, false))
     else {
@@ -143,9 +143,10 @@ export function attachLasso(host: HTMLElement, api: ExcalidrawImperativeAPI, eve
       events.onSelect(ids.length ? { path, ids } : null)
       return
     }
+    const reach = REACH / api.getAppState().zoom.value
     const near = elements.findLast((element) => {
-      if (distanceTo(boxOf(element), ...from) > REACH) return false
-      return element.type !== 'freedraw' || [...marksOf([element])].some(([x, y]) => Math.hypot(x - from[0], y - from[1]) < REACH)
+      if (distanceTo(boxOf(element), ...from) > reach) return false
+      return element.type !== 'freedraw' || [...marksOf([element])].some(([x, y]) => Math.hypot(x - from[0], y - from[1]) < reach)
     })
     if (!near) {
       events.onSelect(null)

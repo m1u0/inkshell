@@ -100,3 +100,12 @@ it('ignores unknown tools and handles overlapping calls and a process restart', 
   tracker.sent(true, server)
   expect(events.map((e) => e.kind)).toEqual(['thinking', 'drawing', 'inspecting', 'starting', 'reading'])
 })
+
+it('shows web search activity without exposing the query', () => {
+  const { tracker, events } = watch()
+  tracker.sent(false, server)
+  tracker.update({ sessionUpdate: 'tool_call', name: 'search_web', title: 'private query', toolCallId: 's', status: 'in_progress' })
+  expect(tracker.current).toEqual({ kind: 'searching', about: null })
+  tracker.update({ sessionUpdate: 'tool_call_update', toolCallId: 's', status: 'completed' })
+  expect(events.map(event => event.kind)).toEqual(['thinking', 'searching', 'thinking'])
+})

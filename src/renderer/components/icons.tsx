@@ -33,6 +33,12 @@ export const SettingsIcon = () => (
   </svg>
 )
 
+export const MinusIcon = () => (
+  <svg className="icon" {...line} strokeWidth={1.6}>
+    <path d="M4.500 10h11" />
+  </svg>
+)
+
 export const PlusIcon = () => (
   <svg className="icon" {...line} strokeWidth={1.6}>
     <path d="M10 4.500v11M4.500 10h11" />

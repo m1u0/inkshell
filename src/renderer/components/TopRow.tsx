@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
+import type { ZoomAction } from '../../shared/types'
+import { MAX_ZOOM, MIN_ZOOM } from '../canvas/view'
 import type { PenColor } from '../canvas/ink'
 import type { Tool } from '../canvas/Whiteboard'
-import { EraserIcon, PenIcon, SelectIcon, SettingsIcon, UndoIcon } from './icons'
+import { EraserIcon, MinusIcon, PenIcon, PlusIcon, SelectIcon, SettingsIcon, UndoIcon } from './icons'
 
 /** At most one is open. */
 export type Menu = 'notebooks' | 'pen' | 'settings' | null
@@ -11,6 +13,8 @@ interface Props {
   tool: Tool
   color: PenColor
   canUndo: boolean
+  zoom: number
+  onZoom(action: ZoomAction): void
   /** A stroke passes over the row without touching it. */
   isInking: boolean
   menu: Menu
@@ -25,7 +29,7 @@ interface Props {
 }
 
 /** The notebook's title, the tools and the settings. Everything between them moves the window. */
-export function TopRow({ title, tool, color, canUndo, isInking, menu, onTitle, onPen, onSelect, onEraser, onUndo, onSettings, children }: Props) {
+export function TopRow({ title, tool, color, canUndo, isInking, menu, zoom, onZoom, onTitle, onPen, onSelect, onEraser, onUndo, onSettings, children }: Props) {
   return (
     <header data-inking={isInking}>
       <div className="title-bar" />
@@ -54,6 +58,17 @@ export function TopRow({ title, tool, color, canUndo, isInking, menu, onTitle, o
         </button>
         <button className="button tool" onClick={onUndo} aria-label="Undo" aria-disabled={!canUndo} title="Undo  ⌘Z">
           <UndoIcon />
+        </button>
+      </div>
+      <div className="board-zoom chrome" role="group" aria-label="Board zoom">
+        <button className="button tool" aria-label="Zoom out" title="Zoom out  ⌘−" disabled={zoom <= MIN_ZOOM} onClick={() => onZoom('zoom-out')}>
+          <MinusIcon />
+        </button>
+        <button className="button tool zoom-value" aria-label="Reset zoom" title="Actual size  ⌘0" onClick={() => onZoom('zoom-reset')}>
+          {Math.round(zoom * 100)}%
+        </button>
+        <button className="button tool" aria-label="Zoom in" title="Zoom in  ⌘+" disabled={zoom >= MAX_ZOOM} onClick={() => onZoom('zoom-in')}>
+          <PlusIcon />
         </button>
       </div>
       <div className="settings chrome">

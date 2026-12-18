@@ -7,7 +7,7 @@
  * regions in writing order. Moved reports a drag from the old rect to the new rect.
  * Tutor objects use one line per logical object (kind, id, optional quoted
  * label, bounds); Removed tutor lists ones that disappeared. No stroke IDs.
- * Images are overview, work, or close-up. In work images only, previously
+ * Images are overview, work, or close-up. In overview and work images, previously
  * seen ink may be faded (explicitly labeled). A close-up shows the student's
  * temporary dashed loop and comes last. No image is attached when unchanged
  * and unpointed. Capture unavailable means use words or inspect if needed.
@@ -40,7 +40,7 @@ import type {
   Rect,
   TurnRequest
 } from '../../shared/types'
-import { chooseCrops, contains, diffBoard, objects, writingGroups, type Changes, type Crop } from './vision'
+import { chooseCrops, contains, DETAIL_PIXELS, diffBoard, objects, writingGroups, type Changes, type Crop } from './vision'
 
 export type TutorMode = 'socratic' | 'partner'
 export type CanvasToolName =
@@ -54,7 +54,7 @@ export type CanvasToolName =
 export const memorySchema = z.object({
   sessionId: z.string(),
   marks: z.array(boardMarkSchema),
-  age: z.int().nonnegative(),
+  age: z.int().min(-1), // -1 requests a fresh overview after compaction.
   usage: z.number().optional()
 })
 export type Memory = z.infer<typeof memorySchema>
@@ -64,11 +64,12 @@ interface Picture {
   crop: Crop
 }
 
-const rect = ({ x, y, width, height }: Rect) => JSON.stringify([x, y, width, height])
+const rect = ({ x, y, width, height }: Rect) =>
+  JSON.stringify([x, y, width, height].map((n) => Number(n.toFixed(2))))
 
 export function describeImage({ area, width, height }: Png) {
   return (
-    rect(area) +
+    JSON.stringify([area.x, area.y, area.width, area.height]) +
     ' ' +
     width +
     'x' +
@@ -101,6 +102,12 @@ export function layoutHeader(board: BoardState) {
   ]
 }
 
+export function selectedInk({ board, pointing }: TurnRequest) {
+  if (!pointing?.selection?.length) return []
+  const ids = new Set(pointing.selection)
+  return board.marks.filter((mark) => mark.author === 'student' && mark.kind === 'ink' && ids.has(mark.id))
+}
+
 function canvasHeader(
   request: TurnRequest,
   changes: Changes,
@@ -122,9 +129,10 @@ function canvasHeader(
   }
   for (const mark of changes.removedTutor) lines.push('Removed tutor ' + tutorObject(mark))
   if (lines.length === 2 && !pictures.length)
-    lines.push(request.board.marks.length ? 'No new student work.' : 'Empty board.')
+    lines.push(changes.known.length || changes.tutor.size ? 'No new student work.' : 'Empty board.')
   for (const mark of changes.tutor.values()) lines.push('Tutor ' + tutorObject(mark))
   if (request.pointing) lines.push('Circled ' + rect(request.pointing.bounds))
+  if (selectedInk(request).length) lines.push('Selected ink available as objectId="selection" for requested erasure.')
   if (unavailable) lines.push('Capture unavailable for part or all of the board.')
   pictures.forEach(({ image, crop }, i) => {
     const faded = crop.faint?.length ? ' (older ink faded)' : ''
@@ -135,13 +143,37 @@ function canvasHeader(
 
 // Reconcile the pixels with the state captured at the same instant. A mark
 // may have disappeared or moved while the request crossed the IPC boundary.
-export function recordCapture(seen: Map<string, BoardMark>, board: BoardState, area: Rect) {
-  const ids = new Set(board.marks.map((mark) => mark.id))
-  for (const [id, mark] of seen) {
-    if (!ids.has(id) && contains(area, mark.bounds)) seen.delete(id)
+export function recordCapture(
+  seen: Map<string, BoardMark>,
+  result: Extract<CanvasResult, { type: 'capture' }>,
+  requested: Rect | 'viewport' | 'full',
+  observed?: Map<string, BoardMark>
+) {
+  const { board, image } = result
+  if (!image && requested === 'full') {
+    seen.clear()
+    return
   }
+  const area = image?.area ?? (typeof requested === 'string' ? board.viewport : requested)
+  const ids = new Set(board.marks.map((mark) => mark.id))
+  for (const [id, mark] of observed ?? seen) {
+    if (!ids.has(id) && contains(area, mark.bounds)) {
+      seen.delete(id)
+      observed?.delete(id)
+    }
+  }
+  // A thumbnail can establish where writing is without showing what it says.
+  // Report it now, but leave it eligible for a detail crop on the next turn.
+  const resolution = image ? Math.max(image.width, image.height) : 0
+  const legible = resolution >= 0.9 * Math.max(area.width, area.height)
   for (const mark of board.marks) {
-    if (contains(area, mark.bounds)) seen.set(mark.id, mark)
+    if (!contains(area, mark.bounds)) continue
+    observed?.set(mark.id, mark)
+    // A single oversized stroke cannot fit more sharply into a detail image.
+    // Don't resend it forever or credit smaller writing alongside it.
+    const atLimit = resolution === DETAIL_PIXELS &&
+      Math.max(mark.bounds.width, mark.bounds.height) >= 0.95 * Math.max(area.width, area.height)
+    if (legible || atLimit || mark.author === 'tutor') seen.set(mark.id, mark)
   }
 }
 
@@ -172,20 +204,21 @@ export async function promptBlocks(
   // returned alongside a crop. Writing elsewhere remains new on the next turn.
   const seen = new Map(delta.known.map((mark) => [mark.id, mark]))
   for (const mark of board.marks) if (mark.author === 'tutor') seen.set(mark.id, mark)
+  const observed = new Map(seen)
   const pictures: Picture[] = []
   let unavailable = false
   for (const { crop, result } of captures) {
-    if (!result.ok || result.type !== 'capture' || !result.image) {
+    if (!result.ok || result.type !== 'capture') {
       unavailable = true
       continue
     }
     const image = result.image
-    pictures.push({ crop, image })
-    recordCapture(seen, result.board, image.area)
+    if (image) pictures.push({ crop, image })
+    recordCapture(seen, result, crop.area, observed)
   }
   // The send-time viewport and loop stay fixed even if the student pans.
-  const observed = diffBoard(memory.marks, [...seen.values()])
-  const header = canvasHeader(request, unavailable ? delta : observed, pictures, unavailable)
+  const changes = diffBoard(memory.marks, [...observed.values()])
+  const header = canvasHeader(request, unavailable ? delta : changes, pictures, unavailable)
   const transcript = history
     .slice(-20)
     .map((m) => m.author + ': ' + m.text.slice(0, 600))
@@ -205,5 +238,6 @@ export async function promptBlocks(
     }))
   ]
   const overview = pictures.some((p) => p.crop.kind === 'overview')
-  return { blocks, seen, age: overview ? 0 : Math.max(0, memory.age) + Number(!!pictures.length) }
+  const age = overview ? 0 : unavailable && memory.age < 0 ? -1 : Math.max(0, memory.age) + Number(!!pictures.length)
+  return { blocks, seen, age }
 }

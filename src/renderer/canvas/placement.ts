@@ -34,8 +34,9 @@ export function findSpot(size: Size, placement: Placement, room: Room): Spot {
   const view = grow(room.view, -PADDING / 2)
   const inView = room.marks.filter((m) => overlaps(m, room.view))
   const work = union(inView)
-  const clear = (r: Rect): boolean =>
-    !room.marks.some((m) => overlaps(grow(m, PADDING), r)) && !(room.card && overlaps(grow(room.card, PADDING / 2), r))
+  const obstacles = room.marks.map((m) => grow(m, PADDING)).filter((m) => overlaps(m, view))
+  if (room.card) obstacles.unshift(grow(room.card, PADDING / 2))
+  const clear = (r: Rect): boolean => !obstacles.some((m) => overlaps(m, r))
 
   for (const scale of SCALES) {
     const fit = { width: size.width * scale, height: size.height * scale }
@@ -73,8 +74,10 @@ function sweep(from: { x: number; y: number }, size: Size, way: 'down' | 'right'
 function nearest(wish: { x: number; y: number }, size: Size, view: Rect, clear: (r: Rect) => boolean) {
   let best: { x: number; y: number } | null = null
   let least = Infinity
-  for (let y = view.y; y + size.height <= bottom(view); y += STEP / 2) {
-    for (let x = view.x; x + size.width <= right(view); x += STEP / 2) {
+  // Cap the fallback scan at roughly 80 × 50 positions even at 25% zoom.
+  const step = Math.max(STEP / 2, view.width / 80, view.height / 50)
+  for (let y = view.y; y + size.height <= bottom(view); y += step) {
+    for (let x = view.x; x + size.width <= right(view); x += step) {
       const away = Math.hypot(x - wish.x, y - wish.y)
       if (away < least && clear({ x, y, ...size })) {
         best = { x, y }

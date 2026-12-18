@@ -35,6 +35,28 @@ async function answer(sessionId, prompt) {
   const update = (body) => send({ method: 'session/update', params: { sessionId, update: body } })
   const context = prompt.filter((block) => block.type === 'text').map((block) => block.text).join('\n')
   const images = prompt.filter((block) => block.type === 'image').length
+  if (context.endsWith('Erase selection')) {
+    const result = await callTool(server, 'canvas_remove', { objectId: 'selection' })
+    const text = result.isError ? 'Nothing erased' : 'Selection erased'
+    return update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+  }
+  if (context.endsWith('Draw fitted group')) {
+    const [x, y, width] = /^Viewport \[(.+?)\]/m.exec(context)[1].split(',').map(Number)
+    const draw = async (args) => {
+      const result = await callTool(server, 'canvas_insert_elements', args)
+      if (result.isError) throw Error(result.content[0].text)
+      return JSON.parse(result.content[0].text)
+    }
+    const fitted = await draw({ placement: 'center_viewport', elements: [
+      { type: 'rectangle', x: 0, y: 0, width: width * 1.1, height: 120 },
+      { type: 'line', x: 20, y: 60, points: [[0, 0], [200, 0]], label: 'voltage' },
+      { type: 'text', x: 230, y: 30, text: 'load', fontSize: 20 }
+    ] })
+    const hidden = await draw({ placement: { x: x + 5, y: y + 2 },
+      elements: [{ type: 'rectangle', x: 0, y: 0, width: 20, height: 20 }] })
+    const text = `Fitted ${fitted.fullyInView}, under toolbar ${hidden.fullyInView}`
+    return update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } })
+  }
   const wrote = /^New \[(.+?)\]/m.exec(context)
   if (wrote && server) {
     const [x, y, width, height] = wrote[1].split(',').map(Number)

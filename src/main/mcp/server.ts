@@ -27,7 +27,9 @@ export async function startServer(renderMath: FormulaWorker['render']) {
       enableJsonResponse: true
     })
     const server = new McpServer({ name: 'inkshell-canvas', version: '1.0.0' })
+    const call = new AbortController()
     response.once('close', () => {
+      call.abort()
       void server.close().catch(console.error)
     })
     try {
@@ -38,7 +40,8 @@ export async function startServer(renderMath: FormulaWorker['render']) {
         server,
         (command) => {
           if (!dispatch) throw new Error('No active turn')
-          return dispatch(command)
+          call.signal.throwIfAborted()
+          return dispatch(command, call.signal)
         },
         renderMath
       )

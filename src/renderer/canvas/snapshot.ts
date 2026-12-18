@@ -2,6 +2,7 @@ import { exportToCanvas, getCommonBounds } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { BoardState, NotebookPreview, Png, Point, Pointing, Rect, Scene } from '../../shared/types'
+import { viewport } from './view'
 import { boardColor, PEN_COLORS } from './ink'
 import { boxOf, isInk, strokePoints, tutorMark } from './elements'
 import { boundsOf, grow, overlaps, union } from './geometry'
@@ -13,10 +14,9 @@ const MAX_SCALE = 2
 /** Opacity of ink the tutor has already seen. Light enough to recede, dark enough to read. */
 const FAINT = 38
 
-/** The part of the board in the window. The board is always at 100%. */
+/** The part of the board in the window, in scene coordinates. */
 export function viewportOf(api: ExcalidrawImperativeAPI): Rect {
-  const { scrollX, scrollY, width, height } = api.getAppState()
-  return { x: -scrollX, y: -scrollY, width, height }
+  return viewport(api.getAppState())
 }
 
 const PEN_OF = (): Map<string, 'ink' | 'blue' | 'red'> => new Map(PEN_COLORS.map((color) => [boardColor(color).toLowerCase(), color]))
@@ -109,7 +109,9 @@ export function wholeBoard(api: ExcalidrawImperativeAPI): Rect | null {
   return content && grow(content, 24)
 }
 
-export const pointingAt = (loop: Loop): Pointing => ({ bounds: boundsOf(loop.path), path: thin(loop.path, 200) })
+export const pointingAt = (loop: Loop): Pointing => ({
+  bounds: boundsOf(loop.path), path: thin(loop.path, 200), selection: loop.ids && [...loop.ids]
+})
 
 // ---- What is saved
 

@@ -12,7 +12,7 @@ interface SavedElement {
   y: number
   opacity: number
   isDeleted: boolean
-  customData?: { inkshell?: { kind: string } }
+  customData?: { inkshell?: { kind: string; objectId: string } }
 }
 
 /** The built app with its own empty data folder, and a pen. */

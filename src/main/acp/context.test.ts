@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { BoardMark, TurnRequest } from '../../shared/types'
+import type { BoardMark, CanvasCommand, TurnRequest } from '../../shared/types'
 import { chooseCrops, contains, diffBoard, writingGroups } from './vision'
 import { promptBlocks, type Memory } from './context'
 
@@ -200,4 +200,83 @@ it('reports the new bounds of a tutor drawing after a drag', async () => {
   )
   expect(blocks).toHaveLength(1)
   expect(blocks[0]).toMatchObject({ text: expect.stringContaining('Tutor svg circuit "RC" [450,160,18,14]') })
+})
+
+it('keeps the last edited line sharp and revisits only the detail missing from a wide overview', async () => {
+  const marks = [mark('a', 0, 0, 1), mark('b', 2000, 0, 2), mark('c', 4000, 0, 3),
+    mark('d', 6000, 0, 4), mark('last', 35, 0, 5)]
+  const board = { viewport, marks }
+  const capture = vi.fn(async (command: CanvasCommand) => {
+    if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
+    const area = command.area
+    const scale = Math.min(2, command.maxEdge! / area.width)
+    return {
+      ok: true as const, type: 'capture' as const, board,
+      image: { area, width: Math.round(area.width * scale), height: Math.round(area.height * scale), data: new Uint8Array() }
+    }
+  })
+  const first = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [] }, capture)
+  expect(first.blocks).toHaveLength(5)
+  expect(first.blocks[0]).toMatchObject({ text: expect.stringContaining('New [2000,0,18,14]') })
+  expect([...first.seen.keys()].sort()).toEqual(['a', 'c', 'd', 'last'])
+  const next = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [...first.seen.values()] }, capture)
+  expect(next.seen.size).toBe(5)
+  expect(next.blocks[0]).toMatchObject({ text: expect.stringContaining('New [2000,0,18,14]') })
+  const final = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [...next.seen.values()] }, capture)
+  expect(final.blocks).toHaveLength(1)
+})
+
+it('shows the whole nearby diagram, snaps outward and keeps distant content out of the detail', () => {
+  const circuit: BoardMark = { ...mark('circuit', 0, 0), author: 'tutor', kind: 'elements', objectId: 'circuit',
+    bounds: { x: -20.25, y: 10.4, width: 300, height: 280 } }
+  const terminal = { ...circuit, id: 'part', bounds: { x: 270, y: 390, width: 30, height: 40 } }
+  const label = mark('voltage', 60.03, 54.78)
+  const previous = [circuit, terminal, mark('far', 8000, 100)]
+  const board = { viewport, marks: [...previous, label] }
+  const [work] = chooseCrops(board, diffBoard(previous, board.marks), 1, null)
+  expect(work?.kind).toBe('work')
+  expect(work?.area).toEqual({ x: -57, y: -30, width: 393, height: 500 })
+  const tall = { ...circuit, author: 'student' as const, objectId: null }
+  const ink = { viewport, marks: [...old, tall, label] }
+  const [crop] = chooseCrops(ink, diffBoard([...old, tall], ink.marks), 1, null)
+  expect(contains(crop!.area, tall.bounds)).toBe(true)
+})
+
+it('recognizes a same-version lasso drop and leaves it at full opacity on an overview', () => {
+  const dragged = mark('a', 400, 300)
+  const board = { viewport, marks: [dragged, ...old.slice(1), mark('new', 420, 300)] }
+  const delta = diffBoard(old, board.marks)
+  expect(delta.moved).toEqual([{ from: old[0]!.bounds, to: dragged.bounds, objectId: null }])
+  expect(chooseCrops(board, delta, 7, null)[0]).toMatchObject({ kind: 'overview', faint: ['b', 'c', 'd'] })
+})
+
+it('reconciles an empty successful capture without claiming capture failed', async () => {
+  const board = { viewport, marks: [...old, mark('gone', 190, 103)] }
+  const result = await promptBlocks(server, { ...request, board }, [], memory, async () => ({
+    ok: true, type: 'capture', board: { viewport, marks: old.slice(-1) }, image: null
+  }))
+  expect([...result.seen.keys()]).toEqual(['d'])
+  expect(result.blocks).toHaveLength(1)
+  expect(result.blocks[0]).toMatchObject({ text: expect.stringContaining('Erased') })
+  expect(result.blocks[0]).toMatchObject({ text: expect.not.stringMatching(/unavailable|New /) })
+})
+
+it('keeps refreshing after a missed overview even when new work is close to already seen ink', () => {
+  const board = { viewport, marks: [...old, mark('dot', 160, 108)] }
+  expect(chooseCrops(board, diffBoard(old, board.marks), -1, null)[0]?.kind).toBe('overview')
+})
+
+it('does not retry a single long stroke forever or mark the adjacent fine ink seen', async () => {
+  const long = { ...mark('long', 0, 0, 2), bounds: { x: 0, y: 0, width: 5000, height: 10 } }
+  const marks = [mark('fine', 0, 0), mark('b', 0, 1500), mark('c', 0, 3000), long]
+  const board = { viewport, marks }
+  const result = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [] }, async (command) => {
+    if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
+    const area = command.area
+    const scale = Math.min(2, command.maxEdge! / Math.max(area.width, area.height))
+    return { ok: true, type: 'capture', board,
+      image: { area, width: Math.round(area.width * scale), height: Math.round(area.height * scale), data: new Uint8Array() } }
+  })
+  expect(result.seen.has('long')).toBe(true)
+  expect(result.seen.has('fine')).toBe(false)
 })

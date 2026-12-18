@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -10,8 +11,7 @@ import type { CanvasServer } from '../mcp/server'
 import type { Dispatch } from '../mcp/tools'
 import { decidePermission, prepareProfile } from './permissions'
 import type { TurnActivity } from './activity'
-import { contains } from './vision'
-import { promptBlocks, recordCapture, type Memory, type TutorMode } from './context'
+import { promptBlocks, recordCapture, selectedInk, type Memory, type TutorMode } from './context'
 import { systemPrompt } from './prompts'
 
 const configSchema = z.array(
@@ -543,19 +543,25 @@ export class AcpClient {
   }
 
   private trackTools(turn: Turn, seen: Map<string, BoardMark>): Dispatch {
-    let viewport = turn.request.board.viewport
-    return async (command) => {
-      const result = await turn.dispatch(command)
-      if (!result.ok) return result
-      if (result.type === 'capture') {
-        viewport = result.board.viewport
-        const area = result.image?.area
-        if (area) recordCapture(seen, result.board, area)
+    const attemptId = randomUUID()
+    return async (command, signal) => {
+      if (command.type === 'highlight') command = { ...command, attemptId }
+      if (command.type === 'remove' && command.objectId === 'selection') {
+        const selection = selectedInk(turn.request)
+        if (!selection.length)
+          return { ok: false, code: 'not-yours', message: 'Ask the student to select the ink with Select first.' }
+        command = { ...command, selection }
       }
+      const result = await turn.dispatch(command, signal)
+      if (!result.ok) return result
+      if (result.type === 'capture' && command.type === 'capture') recordCapture(seen, result, command.area)
       if (result.type === 'removed') {
+        if (command.type === 'remove') for (const mark of command.selection ?? []) seen.delete(mark.id)
         for (const [key, mark] of seen) if (mark.objectId === result.objectId) seen.delete(key)
       }
       if (result.type === 'placed' && 'label' in command) {
+        const replaced = new Set(result.replacedObjectIds)
+        for (const [key, mark] of seen) if (mark.objectId && replaced.has(mark.objectId)) seen.delete(key)
         // The next BoardState replaces this provisional group with exact
         // per-element versions. An immediate undo is still detectable.
         seen.set(result.objectId, {
@@ -574,7 +580,6 @@ export class AcpClient {
                 ? 'highlight'
                 : 'elements'
         })
-        return { ...result, fullyInView: contains(viewport, result.bounds) }
       }
       return result
     }
@@ -596,9 +601,10 @@ export class AcpClient {
     if (this.sessions.get(turn.request.notebookId) !== session)
       throw new Failure('crashed', 'agy exited during capture')
     const dispatch = this.trackTools(turn, seen)
-    session.tools = (command) => {
+    const attempt = new AbortController()
+    session.tools = (command, call) => {
       if (session.turn !== turn || turn.signal.aborted) throw new Error('No active turn')
-      return dispatch(command)
+      return dispatch(command, call ? AbortSignal.any([call, attempt.signal]) : attempt.signal)
     }
     let usage = previous.usage
     let compacted = false
@@ -645,11 +651,12 @@ export class AcpClient {
       const memory: Memory = {
         sessionId: session.id,
         usage,
-        age: compacted ? 0 : Math.max(0, age),
+        age: compacted ? -1 : age,
         marks: compacted ? [] : [...seen.values()]
       }
       return { text: text.trim(), memory }
     } finally {
+      attempt.abort()
       if (timer) {
         clearTimeout(timer)
         emit()

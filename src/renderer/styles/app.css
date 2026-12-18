@@ -280,6 +280,26 @@ header[data-inking='true'] * {
   color: var(--pen, var(--ink));
 }
 
+.board-zoom {
+  right: calc(var(--edge) + var(--tool-width) + var(--gap));
+}
+
+.board-zoom .tool {
+  width: calc(var(--row-height) + var(--gap));
+}
+
+.board-zoom .zoom-value {
+  width: calc(var(--tool-width) + var(--gap));
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+}
+
+.board-zoom .tool:disabled {
+  background: none;
+  color: var(--off);
+}
+
 /* ---- Pen menu */
 
 .pen-menu {

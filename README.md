@@ -6,13 +6,13 @@ Inkshell is a macOS study app with a shared whiteboard. You write, draw, and poi
 
 Inkshell is for learning that benefits from visual back-and-forth, which text chat handles poorly. The board comes first and the tutor stays out of the way. The tutor guides with questions and hints and points at the step to look at again. You can reply by typing or dictation. The tutor can search the web and draw on the board.
 
-To ask it to erase handwriting, use Select to pick the strokes and send your request. A simple pointing circle does not enable erasure. Press `⌘Z` to undo.
+To ask it to erase handwriting, use Select to pick the strokes and send your request. A simple pointing circle does not enable erasure. Use Undo and Redo in the toolbar to step through board edits without changing a draft reply. The keyboard shortcuts are `⌘Z` and `⇧⌘Z`.
 
 ## Moving around the board
 
 New notebooks start at 100%. Zoom from 25% to 400% with the View menu, `⌘−` and `⌘+`, a trackpad pinch, or Command-scroll. The top-right zoom controls appear when you zoom away from 100%. Click the percentage or press `⌘0` to return to actual size. Each notebook remembers its zoom and position.
 
-Scroll with two fingers or hold Space and drag to pan. There’s space above the starting view for a heading and on either side for working out a step. Keep writing down the page to extend it.
+Choose Pan (the hand) and drag the board with your pen. Tap Pan again to return to writing. You can also scroll with two fingers or hold Space and drag. There’s space above the starting view for a heading and on either side for working out a step. Keep writing down the page to extend it.
 
 ## Design choices
 

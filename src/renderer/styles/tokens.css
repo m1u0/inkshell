@@ -54,7 +54,7 @@
   --glass-blur: 3px;
   --behind: 0.14; /* How much is left of writing that is behind something. */
   --title-max: 260px;
-  --title-clear: 209px;
+  --title-clear: 264px; /* Window buttons, title padding, gap and half the toolbar. */
   --dot-gap: 24px;
   --dot-size: 1px;
   --dot-edge: 1.35px;

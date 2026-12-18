@@ -3,7 +3,7 @@ import type { ZoomAction } from '../../shared/types'
 import { MAX_ZOOM, MIN_ZOOM } from '../canvas/view'
 import type { PenColor } from '../canvas/ink'
 import type { Tool } from '../canvas/Whiteboard'
-import { EraserIcon, MinusIcon, PenIcon, PlusIcon, SelectIcon, SettingsIcon, UndoIcon } from './icons'
+import { EraserIcon, MinusIcon, PanIcon, PenIcon, PlusIcon, RedoIcon, SelectIcon, SettingsIcon, UndoIcon } from './icons'
 
 /** At most one is open. */
 export type Menu = 'notebooks' | 'pen' | 'settings' | null
@@ -13,23 +13,22 @@ interface Props {
   tool: Tool
   color: PenColor
   canUndo: boolean
+  canRedo: boolean
   zoom: number
   onZoom(action: ZoomAction): void
   /** A stroke passes over the row without touching it. */
   isInking: boolean
   menu: Menu
   onTitle(): void
-  onPen(): void
-  onSelect(): void
-  onEraser(): void
-  onUndo(): void
+  onTool(tool: Tool): void
+  onHistory(action: 'undo' | 'redo'): void
   onSettings(): void
   /** The open menu, if any. */
   children: ReactNode
 }
 
 /** The notebook's title, the tools and the settings. Everything between them moves the window. */
-export function TopRow({ title, tool, color, canUndo, isInking, menu, zoom, onZoom, onTitle, onPen, onSelect, onEraser, onUndo, onSettings, children }: Props) {
+export function TopRow({ title, tool, color, canUndo, canRedo, isInking, menu, zoom, onZoom, onTitle, onTool, onHistory, onSettings, children }: Props) {
   const percent = Math.round(zoom * 100)
   return (
     <header data-inking={isInking}>
@@ -43,7 +42,7 @@ export function TopRow({ title, tool, color, canUndo, isInking, menu, zoom, onZo
         <button
           className="button tool"
           data-color={tool === 'pen' ? color : undefined}
-          onClick={onPen}
+          onClick={() => onTool('pen')}
           aria-label="Pen"
           aria-pressed={tool === 'pen'}
           aria-expanded={tool === 'pen' ? menu === 'pen' : undefined}
@@ -51,14 +50,22 @@ export function TopRow({ title, tool, color, canUndo, isInking, menu, zoom, onZo
         >
           <PenIcon />
         </button>
-        <button className="button tool" onClick={onSelect} aria-label="Select" aria-pressed={tool === 'select'} title="Select. Draw around something to move it or ask about it">
-          <SelectIcon />
-        </button>
-        <button className="button tool" onClick={onEraser} aria-label="Eraser" aria-pressed={tool === 'eraser'} title="Eraser">
+        <button className="button tool" onClick={() => onTool('eraser')} aria-label="Eraser" aria-pressed={tool === 'eraser'} title="Eraser">
           <EraserIcon />
         </button>
-        <button className="button tool" onClick={onUndo} aria-label="Undo" aria-disabled={!canUndo} title="Undo  ⌘Z">
+        <span className="tool-divider" />
+        <button className="button tool" onClick={() => onTool('select')} aria-label="Select" aria-pressed={tool === 'select'} title="Select. Draw around something to move it or ask about it">
+          <SelectIcon />
+        </button>
+        <button className="button tool" onClick={() => onTool('pan')} aria-label="Pan" aria-pressed={tool === 'pan'} title="Pan. Drag to move the board, or hold Space and drag with any tool">
+          <PanIcon />
+        </button>
+        <span className="tool-divider" />
+        <button className="button tool" onClick={() => onHistory('undo')} aria-label="Undo" disabled={!canUndo} title="Undo  ⌘Z">
           <UndoIcon />
+        </button>
+        <button className="button tool" onClick={() => onHistory('redo')} aria-label="Redo" disabled={!canRedo} title="Redo  ⇧⌘Z">
+          <RedoIcon />
         </button>
       </div>
       {percent !== 100 && (

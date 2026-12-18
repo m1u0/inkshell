@@ -19,9 +19,21 @@ export const SelectIcon = () => (
   </svg>
 )
 
+export const PanIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M6 11V4.5a1.35 1.35 0 0 1 2.7 0V9 3a1.35 1.35 0 0 1 2.7 0v6-5a1.35 1.35 0 0 1 2.7 0v6-3.5a1.35 1.35 0 0 1 2.7 0V12a6 6 0 0 1-6 6h-.4a6 6 0 0 1-4.8-2.4L2.3 11a1.45 1.45 0 0 1 2.2-1.85L6 11Z" />
+  </svg>
+)
+
 export const UndoIcon = () => (
   <svg className="icon" {...line}>
     <path d="M7 4L3.500 7.500 7 11M4 7.500h8a4.500 4.500 0 0 1 0 9H8" />
+  </svg>
+)
+
+export const RedoIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M13 4l3.5 3.5L13 11M16 7.5H8a4.5 4.5 0 0 0 0 9h4" />
   </svg>
 )
 

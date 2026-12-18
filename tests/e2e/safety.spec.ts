@@ -4,6 +4,41 @@ import { expect, test } from './desk'
 
 /** The student's work survives whatever happens around it. */
 
+test('toolbar undo and redo restore ink without editing the reply', async ({ desk }) => {
+  await desk.launch()
+  const undo = desk.page.getByRole('button', { name: 'Undo', exact: true })
+  const redo = desk.page.getByRole('button', { name: 'Redo', exact: true })
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeDisabled()
+  await desk.draw([600, 300], [700, 305])
+  await desk.type('why')
+  await undo.click()
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeEnabled()
+  await redo.click()
+  await expect(redo).toBeDisabled()
+  await expect(undo).toBeEnabled()
+  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('why')
+  await desk.app.close()
+  expect(await desk.savedInk()).toHaveLength(1)
+})
+
+test('Pan moves the paper without adding ink or consuming a redo', async ({ desk }) => {
+  await desk.launch()
+  await desk.draw([600, 300], [700, 305])
+  await desk.menu('undo')
+  const pan = desk.page.getByRole('button', { name: 'Pan', exact: true })
+  await pan.click()
+  await expect(pan).toHaveAttribute('aria-pressed', 'true')
+  await desk.draw([600, 400], [600, 250])
+  await pan.click()
+  await expect(desk.page.getByRole('button', { name: 'Pen', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await desk.page.getByRole('button', { name: 'Redo', exact: true }).click()
+  await desk.draw([600, 300], [700, 305])
+  await desk.app.close()
+  expect((await desk.savedInk()).map((stroke) => stroke.y)).toEqual([300, 450])
+})
+
 test('moving a selection is one undo step, and so is deleting it', async ({ desk }) => {
   await desk.launch()
   await desk.draw([600, 300], [700, 305])

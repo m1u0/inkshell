@@ -135,7 +135,7 @@ export interface CanvasRequest {
 
 /** Menu bar items the renderer carries out. Mode, model and export stay in main. */
 export type ZoomAction = 'zoom-in' | 'zoom-out' | 'zoom-reset'
-export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'settings' | 'conversation' | ZoomAction
+export type MenuAction = 'new-notebook' | 'toggle-notebooks' | 'undo' | 'redo' | 'pen' | 'select' | 'eraser' | 'pan' | 'settings' | 'conversation' | ZoomAction
 
 type Unsubscribe = () => void
 

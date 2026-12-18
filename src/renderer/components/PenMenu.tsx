@@ -19,7 +19,7 @@ export function PenMenu({ color, width, onColor, onWidth }: Props) {
           <i className="swatch-color" data-color={c} />
         </button>
       ))}
-      <span className="pen-menu-divider" />
+      <span className="tool-divider" />
       {PEN_WIDTHS.map((w) => (
         <button key={w} className="button swatch" onClick={() => onWidth(w)} aria-label={WIDTH_NAMES[w]} aria-pressed={w === width}>
           <i className="swatch-width" data-color={color} data-width={w} />

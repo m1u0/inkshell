@@ -295,7 +295,7 @@ header[data-inking='true'] * {
   font-weight: var(--weight-medium);
 }
 
-.board-zoom .tool:disabled {
+.tool:disabled {
   background: none;
   color: var(--off);
 }
@@ -348,7 +348,7 @@ header[data-inking='true'] * {
   height: var(--swatch-bold);
 }
 
-.pen-menu-divider {
+.tool-divider {
   width: var(--divider);
   height: var(--divider-height);
   margin: 0 var(--divider-gap);

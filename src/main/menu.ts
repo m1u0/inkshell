@@ -131,7 +131,7 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
       },
       {
         label: 'Canvas',
-        submenu: [action('Pen', 'pen'), action('Select', 'select'), action('Eraser', 'eraser')]
+        submenu: [action('Pen', 'pen'), action('Eraser', 'eraser'), action('Select', 'select'), action('Pan', 'pan')]
       },
       {
         label: 'Tutor',

@@ -24,8 +24,8 @@ export function zoomBoard(api: ExcalidrawImperativeAPI, action: ZoomAction | num
   })
 }
 
-/** Two-finger scrolling and Space-drag pan. Chromium sends a pinch as Ctrl-wheel. */
-export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI, isInking: () => boolean): () => void {
+/** Two-finger scrolling, the Pan tool and Space-drag move the paper. Chromium sends a pinch as Ctrl-wheel. */
+export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI, isInking: () => boolean, isPanTool: () => boolean): () => void {
   let space = false
   let grip: { id: number; x: number; y: number } | null = null
   const show = () => (host.dataset.pan = grip ? 'dragging' : space ? 'ready' : 'off')
@@ -67,7 +67,7 @@ export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI, isInk
   const keyup = (event: KeyboardEvent) => event.key === ' ' && release()
 
   const down = (event: PointerEvent) => {
-    if (!space || event.button !== 0) return
+    if (event.button !== 0 || (!space && !isPanTool())) return
     event.stopImmediatePropagation()
     event.preventDefault()
     host.setPointerCapture(event.pointerId)

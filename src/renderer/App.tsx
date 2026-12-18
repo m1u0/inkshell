@@ -78,7 +78,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
   const [loop, setLoop] = useState<Loop | null>(null)
   const [inking, setInking] = useState(false)
   const [zoom, setZoom] = useState(notebook.scroll.zoom ?? 1)
-  const [canUndo, setCanUndo] = useState(false)
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false })
   const [isExpanded, setExpanded] = useState(false)
 
   const autosave = useAutosave(notebook, board)
@@ -157,15 +157,15 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
 
   // ---- The menu bar and the keyboard
 
-  const onBoard = (step: () => void) => {
+  const onBoard = (action: 'undo' | 'redo') => {
     // What was selected may no longer be there, or not in the same place.
     if (loop?.ids) setLoop(null)
-    step()
+    board.current?.[action]()
   }
   // In a name or a half-written reply, undo belongs to the words.
   const isWriting = () => !!reply.draft || document.activeElement instanceof HTMLInputElement
-  const undo = () => (isWriting() ? document.execCommand('undo') : onBoard(() => board.current?.undo()))
-  const redo = () => (isWriting() ? document.execCommand('redo') : onBoard(() => board.current?.redo()))
+  const undo = () => (isWriting() ? document.execCommand('undo') : onBoard('undo'))
+  const redo = () => (isWriting() ? document.execCommand('redo') : onBoard('redo'))
   const toggleNotebooks = () => {
     notebooks.forgetDeleted()
     onMenu(menu === 'notebooks' ? null : 'notebooks')
@@ -186,7 +186,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
   }
   const actions = {
     undo, redo, 'toggle-notebooks': toggleNotebooks, 'new-notebook': create,
-    pen: () => pick('pen'), select: () => pick('select'), eraser: () => pick('eraser'),
+    pen: () => pick('pen'), eraser: () => pick('eraser'), select: () => pick('select'), pan: () => pick('pan'),
     settings: toggleSettings, conversation: toggleConversation,
     'zoom-in': () => changeZoom('zoom-in'), 'zoom-out': () => changeZoom('zoom-out'), 'zoom-reset': () => changeZoom('zoom-reset')
   }
@@ -198,6 +198,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
 
   const escape = () => {
     if (menu) return onMenu(null)
+    if (tool === 'pan') return pick('pen')
     if (loop || tool === 'select') dropLoop()
     reply.hold()
     if (card.current!.collapse() || reply.draft) return
@@ -246,25 +247,24 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
         onChange={autosave.touch}
         zoom={zoom}
         onZoomChange={setZoom}
-        onCanUndo={setCanUndo}
+        onHistoryChange={setHistory}
       />
       <TopRow
         title={notebooks.title}
         tool={tool}
         color={pen.color}
-        canUndo={canUndo}
+        canUndo={history.canUndo}
+        canRedo={history.canRedo}
         isInking={inking}
         zoom={zoom}
         onZoom={changeZoom}
         menu={menu}
         onTitle={toggleNotebooks}
-        onPen={() => {
-          if (tool === 'pen') return onMenu(menu === 'pen' ? null : 'pen')
-          pick('pen')
+        onTool={(next) => {
+          if (next === 'pen' && tool === 'pen') return onMenu(menu === 'pen' ? null : 'pen')
+          pick(tool === next ? 'pen' : next)
         }}
-        onSelect={() => pick(tool === 'select' ? 'pen' : 'select')}
-        onEraser={() => pick(tool === 'eraser' ? 'pen' : 'eraser')}
-        onUndo={undo}
+        onHistory={onBoard}
         onSettings={toggleSettings}
       >
         {menu === 'pen' && (

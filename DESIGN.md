@@ -31,7 +31,7 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 
 | Area | In Scope for v1 | Explicitly Out of Scope for v1 (Rationale) |
 |---|---|---|
-| **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, lasso select, eraser, undo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
+| **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, eraser, lasso select, pan, undo, redo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
 | **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low) with model and thinking-level menus | Separate Codex / Claude Code CLI adapters (Antigravity ACP already exposes Neon + Opus/Sonnet; provider abstraction can follow later) |
 | **Tutor Canvas Output** | Typeset LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
@@ -49,14 +49,14 @@ Electron apps feel "webby" when they ship generic SaaS toolbars, harsh opaque pa
 
 - **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }`. One persistent top row shares the traffic lights' center line: the notebook title on the left, the tools in the middle, settings and optional zoom controls on the right, each on a pill of translucent paper with a light blur, so writing that scrolls under them shows through softly. The whole row drags the window; the pills themselves stay clickable, and a press there never draws. In full screen, where there are no window buttons, the title moves to the left edge.
 - **Native materials & depth:** Crisp `0.5px` hairline edges and soft layered shadows instead of heavy borders. Full pills with a visible hover. Theme follows macOS (`nativeTheme`) unless the student picks Light or Dark in settings.
-- **Native macOS Menu Bar:** `Inkshell` (`Cmd+,` settings), `File` (`Cmd+N` new notebook, `Cmd+O` open notebook, `Cmd+S` export drawing, `Cmd+Shift+S` export image), `Edit` (`Cmd+Z` / `Cmd+Shift+Z`), `View` (`Cmd+E` expand conversation, `Cmd+=` zoom in, `Cmd+−` zoom out, `Cmd+0` actual size, full screen), `Canvas` (pen, select, eraser), `Tutor` (mode, model, thinking level), and `Window`.
+- **Native macOS Menu Bar:** `Inkshell` (`Cmd+,` settings), `File` (`Cmd+N` new notebook, `Cmd+O` open notebook, `Cmd+S` export drawing, `Cmd+Shift+S` export image), `Edit` (`Cmd+Z` / `Cmd+Shift+Z`), `View` (`Cmd+E` expand conversation, `Cmd+=` zoom in, `Cmd+−` zoom out, `Cmd+0` actual size, full screen), `Canvas` (pen, eraser, select, pan), `Tutor` (mode, model, thinking level), and `Window`.
 - **Typography:** System `SF Pro` (`-apple-system, BlinkMacSystemFont`) for all UI, `16px` for the conversation (clearly larger than the `13px` title), and `KaTeX` / `Computer Modern` for mathematics in the card and on the board.
 
 ### 3.2 Spatial Layout
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●  ( RC Circuits & Laplace )        ( ✎  ⬚  ⌫  ↶ )                       (⚙) │  ← Persistent translucent pills
+│ ● ● ●  ( RC Circuits & Laplace )     ( ✎ ⌫ │ ⬚ ✋ │ ↶ ↷ )                      (⚙) │  ← Persistent translucent pills
 │ ┌──────────────────────────────┐ ⤢                                               │    (whole row drags the window)
 │ │ Your loop equation is sound. │ ← appears when the pointer comes near            │
 │ │ If V_in steps to 1 V, what   │                                                  │
@@ -107,8 +107,9 @@ A screenless tablet depends entirely on spatial predictability and muscle memory
 - **Pen-ready on launch:** Every notebook opens in **Freedraw** with crisp math-friendly defaults (thin-medium stroke, minimal roughness, high-contrast ink) on a subtle dot grid.
 - **The pen's own gestures:** The side button (and the far end of the pen) erases. Holding still for a moment at the end of a stroke straightens it into a line.
 - New notebooks open at **100%**. Each notebook remembers its last zoom and position. Pinch or Command-scroll over the board to zoom around the pointer. The View menu and `⌘+` / `⌘−` shortcuts zoom around the center. The top-right zoom controls do the same and appear only when the displayed percentage differs from 100%. Click the percentage or press `⌘0` for actual size. Zoom ranges from 25% to 400%. The tutor card and toolbar stay the same size.
-- Pan with two fingers or Space-drag. At 100% there are 144 board units (six grid rows) above the starting view and half a window of space on either side, up to 720 units each. The limits expand to include existing work. The bottom follows the last line as you write, leaving room for the next step.
+- Choose Pan to drag the paper with a pen. Tap Pan again or press Esc to return to the pen. Two-finger scrolling and Space-drag work with any tool. At 100% there are 144 board units (six grid rows) above the starting view and half a window of space on either side, up to 720 units each. The limits expand to include existing work. The bottom follows the last line as you write, leaving room for the next step.
 - One board unit equals one CSS pixel at 100%. Ink, saved elements, tutor coordinates, and image mappings always use board units. The renderer converts screen positions for input, the toolbar, and the card.
+- Toolbar Undo and Redo act on the board even with a reply in progress. The Edit menu and its shortcuts follow the text while editing a reply or notebook name.
 - **Select by drawing around:** The select tool draws a loop, or a tap picks up one thing; drag inside to move everything at once, and `Delete` removes it, each as one undo step.
 - **Pointing:** While asking, a big closed loop around something means "this"—also a selection loop, or one drawn in the moments before replying. It is sent to the tutor as a close-up and is never kept as ink.
 - **Viewport sovereignty:** Tutor drawings **never** pan or zoom the camera. They land on clear paper in view, away from the card, shrinking to 85% or 70% to fit. Only a full page sends them below the work, and the tutor is told so it can say where.
@@ -440,7 +441,7 @@ inkshell/
 │       │   ├── cursors.ts             # The pointers for the pen and the eraser, drawn by macOS
 │       │   └── elements.ts, geometry.ts
 │       ├── components/
-│       │   ├── TopRow.tsx             # Title, pen, select, eraser, undo, zoom, settings
+│       │   ├── TopRow.tsx             # Title, pen, eraser, select, pan, undo, redo, zoom, settings
 │       │   ├── PenMenu.tsx            # Color and thickness
 │       │   ├── SettingsMenu.tsx       # Theme and cursor
 │       │   ├── NotebookMenu.tsx       # Open, create, rename, delete, undo delete

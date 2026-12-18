@@ -39,6 +39,7 @@
   --pointer: var(--eraser-cursor);
 }
 
+.board[data-tool='pan'] .board-canvas:not([data-erasing='true']),
 .board[data-tool] .board-canvas[data-pan='ready'] {
   --pointer: grab;
 }

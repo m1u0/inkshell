@@ -8,14 +8,14 @@ import { amount } from '../styles/tokens'
 import { DarkInk } from './DarkInk'
 import { marksOf, strokePoints } from './elements'
 import { type Cursor, useCursors } from './cursors'
-import { redo, undo, watchUndo } from './history'
+import { type HistoryState, redo, undo, watchHistory } from './history'
 import { boardColor, type PenColor, strokeWidth, type PenWidth } from './ink'
 import { attachLasso } from './lasso'
 import { attachPan } from './pan'
 import { attachPen } from './pen'
 import { isLoop, type Loop, loopPath } from './pointing'
 
-export type Tool = 'pen' | 'select' | 'eraser'
+export type Tool = 'pen' | 'select' | 'eraser' | 'pan'
 
 /** What the rest of the app can ask of the live board. */
 export interface Board {
@@ -48,7 +48,7 @@ interface Props {
   onChange(): void
   zoom: number
   onZoomChange(scale: number): void
-  onCanUndo(canUndo: boolean): void
+  onHistoryChange(state: HistoryState): void
 }
 
 const UI: ExcalidrawProps['UIOptions'] = {
@@ -137,7 +137,7 @@ export function Whiteboard(props: Props) {
     }
 
     // Each may keep a press for itself, so the order matters: moving the paper, selecting, writing.
-    const detachPan = attachPan(element, api, () => inking)
+    const detachPan = attachPan(element, api, () => inking, () => latest.current.tool === 'pan')
     const detachLasso = attachLasso(element, api, {
       isActive: () => latest.current.tool === 'select',
       current: () => latest.current.loop,
@@ -195,7 +195,7 @@ export function Whiteboard(props: Props) {
     const stopScroll = api.onScrollChange(follow)
     const { scrollX, scrollY, zoom } = api.getAppState()
     follow(scrollX, scrollY, zoom)
-    const stopUndo = watchUndo(element, (canUndo) => latest.current.onCanUndo(canUndo))
+    const stopHistory = watchHistory(element, (state) => latest.current.onHistoryChange(state))
     latest.current.onReady(board)
 
     return () => {
@@ -203,7 +203,7 @@ export function Whiteboard(props: Props) {
       detachLasso()
       detachPen()
       stopScroll()
-      stopUndo()
+      stopHistory()
       latest.current.onReady(null)
     }
   }, [api, opened, follow])

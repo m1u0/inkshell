@@ -30,6 +30,7 @@ interface Props {
 
 /** The notebook's title, the tools and the settings. Everything between them moves the window. */
 export function TopRow({ title, tool, color, canUndo, isInking, menu, zoom, onZoom, onTitle, onPen, onSelect, onEraser, onUndo, onSettings, children }: Props) {
+  const percent = Math.round(zoom * 100)
   return (
     <header data-inking={isInking}>
       <div className="title-bar" />
@@ -60,17 +61,19 @@ export function TopRow({ title, tool, color, canUndo, isInking, menu, zoom, onZo
           <UndoIcon />
         </button>
       </div>
-      <div className="board-zoom chrome" role="group" aria-label="Board zoom">
-        <button className="button tool" aria-label="Zoom out" title="Zoom out  ⌘−" disabled={zoom <= MIN_ZOOM} onClick={() => onZoom('zoom-out')}>
-          <MinusIcon />
-        </button>
-        <button className="button tool zoom-value" aria-label="Reset zoom" title="Actual size  ⌘0" onClick={() => onZoom('zoom-reset')}>
-          {Math.round(zoom * 100)}%
-        </button>
-        <button className="button tool" aria-label="Zoom in" title="Zoom in  ⌘+" disabled={zoom >= MAX_ZOOM} onClick={() => onZoom('zoom-in')}>
-          <PlusIcon />
-        </button>
-      </div>
+      {percent !== 100 && (
+        <div className="board-zoom chrome" role="group" aria-label="Board zoom">
+          <button className="button tool" aria-label="Zoom out" title="Zoom out  ⌘−" disabled={zoom <= MIN_ZOOM} onClick={() => onZoom('zoom-out')}>
+            <MinusIcon />
+          </button>
+          <button className="button tool zoom-value" aria-label="Reset zoom" title="Actual size  ⌘0" onClick={() => onZoom('zoom-reset')}>
+            {percent}%
+          </button>
+          <button className="button tool" aria-label="Zoom in" title="Zoom in  ⌘+" disabled={zoom >= MAX_ZOOM} onClick={() => onZoom('zoom-in')}>
+            <PlusIcon />
+          </button>
+        </div>
+      )}
       <div className="settings chrome">
         <button className="button tool" onClick={onSettings} aria-label="Settings" aria-expanded={menu === 'settings'} title="Settings  ⌘,">
           <SettingsIcon />

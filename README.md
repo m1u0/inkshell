@@ -10,7 +10,7 @@ To ask it to erase handwriting, use Select to pick the strokes and send your req
 
 ## Moving around the board
 
-New notebooks start at 100%. Pinch on the trackpad, scroll while holding Command, or use the top-right − and + buttons to zoom from 25% to 400%. The View menu offers the same controls with `⌘−` and `⌘+`. Click the percentage or press `⌘0` for actual size. Each notebook remembers its zoom and position.
+New notebooks start at 100%. Zoom from 25% to 400% with the View menu, `⌘−` and `⌘+`, a trackpad pinch, or Command-scroll. The top-right zoom controls appear when you zoom away from 100%. Click the percentage or press `⌘0` to return to actual size. Each notebook remembers its zoom and position.
 
 Scroll with two fingers or hold Space and drag to pan. There’s space above the starting view for a heading and on either side for working out a step. Keep writing down the page to extend it.
 

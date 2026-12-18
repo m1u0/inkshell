@@ -2,8 +2,9 @@ import { expect, test } from './desk'
 
 test('zoom follows the pointer, keeps lasso movement in board coordinates, and survives reopening', async ({ desk }) => {
   await desk.launch()
+  const controls = () => desk.page.getByRole('group', { name: 'Board zoom' })
   const zoom = () => desk.page.getByRole('button', { name: 'Reset zoom' })
-  await expect(zoom()).toHaveText('100%')
+  await expect(controls()).toBeHidden()
   await desk.draw([600, 300], [700, 300])
   await desk.page.locator('.board-canvas').dispatchEvent('wheel', {
     clientX: 600, clientY: 300, deltaY: -Math.log(2) * 100, ctrlKey: true, bubbles: true, cancelable: true
@@ -22,20 +23,24 @@ test('zoom follows the pointer, keeps lasso movement in board coordinates, and s
   expect(ink!.y).toBeCloseTo(350, 0)
   await desk.launch()
   await expect(zoom()).toHaveText('200%')
-  await zoom().click()
-  await expect(zoom()).toHaveText('100%')
-  await desk.page.getByRole('button', { name: 'Zoom out', exact: true }).click()
-  await expect(zoom()).toHaveText('90%')
-  await desk.page.getByRole('button', { name: 'Zoom in', exact: true }).click()
-  await expect(zoom()).toHaveText('100%')
+  await desk.menu('zoom-reset')
+  await expect(controls()).toBeHidden()
   await desk.menu('zoom-in')
   await expect(zoom()).toHaveText('110%')
-  await desk.page.keyboard.press('Meta+Minus')
-  await expect(zoom()).toHaveText('100%')
+  await zoom().click()
+  await expect(controls()).toBeHidden()
+  await desk.menu('zoom-out')
+  await expect(zoom()).toHaveText('90%')
+  await desk.page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(controls()).toBeHidden()
+  await desk.menu('zoom-in')
+  await expect(zoom()).toHaveText('110%')
+  await desk.page.getByRole('button', { name: 'Zoom out', exact: true }).click()
+  await expect(controls()).toBeHidden()
   await desk.page.keyboard.press('Meta+Equal')
   await expect(zoom()).toHaveText('110%')
-  await desk.page.keyboard.press('Meta+0')
-  await expect(zoom()).toHaveText('100%')
+  await desk.page.keyboard.press('Meta+Minus')
+  await expect(controls()).toBeHidden()
 })
 
 test('zoom controls fit a small window and keep the tutor on the same paper as the pen', async ({ desk }) => {
@@ -44,8 +49,8 @@ test('zoom controls fit a small window and keep the tutor on the same paper as t
   const zoom = desk.page.getByRole('button', { name: 'Reset zoom' })
   await desk.page.keyboard.press('Meta+Shift+Equal')
   await expect(zoom).toHaveText('110%')
-  await desk.menu('zoom-reset')
-  await expect(zoom).toHaveText('100%')
+  await desk.page.keyboard.press('Meta+0')
+  await expect(zoom).toBeHidden()
   await desk.page.locator('.board-canvas').dispatchEvent('wheel', {
     clientX: 500, clientY: 250, deltaY: -Math.log(2) * 100, ctrlKey: true, bubbles: true, cancelable: true
   })

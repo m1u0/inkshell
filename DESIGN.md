@@ -47,7 +47,7 @@ Electron apps feel "webby" when they ship generic SaaS toolbars, harsh opaque pa
 
 ### 3.1 Window & Native macOS Chrome
 
-- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }`. One persistent top row shares the traffic lights' center line: the notebook title on the left, the tools in the middle, zoom and settings on the right, each on a pill of translucent paper with a light blur, so writing that scrolls under them shows through softly. The whole row drags the window; the pills themselves stay clickable, and a press there never draws. In full screen, where there are no window buttons, the title moves to the left edge.
+- **Edge-to-edge frameless title bar:** `titleBarStyle: 'hiddenInset'`, `trafficLightPosition: { x: 14, y: 14 }`. One persistent top row shares the traffic lights' center line: the notebook title on the left, the tools in the middle, settings and optional zoom controls on the right, each on a pill of translucent paper with a light blur, so writing that scrolls under them shows through softly. The whole row drags the window; the pills themselves stay clickable, and a press there never draws. In full screen, where there are no window buttons, the title moves to the left edge.
 - **Native materials & depth:** Crisp `0.5px` hairline edges and soft layered shadows instead of heavy borders. Full pills with a visible hover. Theme follows macOS (`nativeTheme`) unless the student picks Light or Dark in settings.
 - **Native macOS Menu Bar:** `Inkshell` (`Cmd+,` settings), `File` (`Cmd+N` new notebook, `Cmd+O` open notebook, `Cmd+S` export drawing, `Cmd+Shift+S` export image), `Edit` (`Cmd+Z` / `Cmd+Shift+Z`), `View` (`Cmd+E` expand conversation, `Cmd+=` zoom in, `Cmd+−` zoom out, `Cmd+0` actual size, full screen), `Canvas` (pen, select, eraser), `Tutor` (mode, model, thinking level), and `Window`.
 - **Typography:** System `SF Pro` (`-apple-system, BlinkMacSystemFont`) for all UI, `16px` for the conversation (clearly larger than the `13px` title), and `KaTeX` / `Computer Modern` for mathematics in the card and on the board.
@@ -56,7 +56,7 @@ Electron apps feel "webby" when they ship generic SaaS toolbars, harsh opaque pa
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●  ( RC Circuits & Laplace )        ( ✎  ⬚  ⌫  ↶ )          ( − 100% + ) (⚙) │  ← Persistent translucent pills
+│ ● ● ●  ( RC Circuits & Laplace )        ( ✎  ⬚  ⌫  ↶ )                       (⚙) │  ← Persistent translucent pills
 │ ┌──────────────────────────────┐ ⤢                                               │    (whole row drags the window)
 │ │ Your loop equation is sound. │ ← appears when the pointer comes near            │
 │ │ If V_in steps to 1 V, what   │                                                  │
@@ -106,7 +106,7 @@ A screenless tablet depends entirely on spatial predictability and muscle memory
 
 - **Pen-ready on launch:** Every notebook opens in **Freedraw** with crisp math-friendly defaults (thin-medium stroke, minimal roughness, high-contrast ink) on a subtle dot grid.
 - **The pen's own gestures:** The side button (and the far end of the pen) erases. Holding still for a moment at the end of a stroke straightens it into a line.
-- New notebooks open at **100%**. Each notebook remembers its last zoom and position. Pinch or Command-scroll over the board to zoom around the pointer. The top row, View menu, and `⌘+` / `⌘−` shortcuts zoom around the center. Click the percentage or press `⌘0` for actual size. Zoom ranges from 25% to 400%. The tutor card and toolbar stay the same size.
+- New notebooks open at **100%**. Each notebook remembers its last zoom and position. Pinch or Command-scroll over the board to zoom around the pointer. The View menu and `⌘+` / `⌘−` shortcuts zoom around the center. The top-right zoom controls do the same and appear only when the displayed percentage differs from 100%. Click the percentage or press `⌘0` for actual size. Zoom ranges from 25% to 400%. The tutor card and toolbar stay the same size.
 - Pan with two fingers or Space-drag. At 100% there are 144 board units (six grid rows) above the starting view and half a window of space on either side, up to 720 units each. The limits expand to include existing work. The bottom follows the last line as you write, leaving room for the next step.
 - One board unit equals one CSS pixel at 100%. Ink, saved elements, tutor coordinates, and image mappings always use board units. The renderer converts screen positions for input, the toolbar, and the card.
 - **Select by drawing around:** The select tool draws a loop, or a tap picks up one thing; drag inside to move everything at once, and `Delete` removes it, each as one undo step.

@@ -14,24 +14,25 @@ import 'mathjax-full/js/input/tex/boldsymbol/BoldsymbolConfiguration.js'
 
 const adaptor = liteAdaptor()
 RegisterHTMLHandler(adaptor)
+// No HTML, dynamic extensions, user macros or cross-image references.
+const inputJax = new TeX({
+  packages: ['base', 'ams', 'boldsymbol'],
+  formatError: (_jax: unknown, error: Error) => {
+    throw new Error('LaTeX: ' + error.message)
+  }
+})
+const mathDocument = mathjax.document('', {
+  InputJax: inputJax,
+  OutputJax: new SVG({ fontCache: 'none' }),
+  compileError: (_doc: unknown, _math: unknown, error: Error) => {
+    throw error
+  }
+})
 
 export function renderMath(latex: string, scale = 1, display = true) {
   if (!latex.trim() || latex.length > 4000) throw new Error('Supply 1–4000 characters of LaTeX')
-  // No HTML, dynamic extensions, user macros or cross-image references.
-  const InputJax = new TeX({
-    packages: ['base', 'ams', 'boldsymbol'],
-    formatError: (_jax: unknown, error: Error) => {
-      throw new Error('LaTeX: ' + error.message)
-    }
-  })
-  const document = mathjax.document('', {
-    InputJax,
-    OutputJax: new SVG({ fontCache: 'none' }),
-    compileError: (_doc: unknown, _math: unknown, error: Error) => {
-      throw error
-    }
-  })
-  const node = adaptor.firstChild(document.convert(latex, { display }))!
+  inputJax.reset()
+  const node = adaptor.firstChild(mathDocument.convert(latex, { display }))!
   if (adaptor.kind(node) !== 'svg') throw new Error('LaTeX did not produce an equation')
   const svgNode = node as Parameters<typeof adaptor.getAttribute>[0]
   const [, top, w, h] = adaptor.getAttribute(svgNode, 'viewBox')?.split(/\s+/).map(Number) ?? []

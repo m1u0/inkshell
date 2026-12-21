@@ -234,3 +234,114 @@ test('its button comes when the pointer is near, and leaves the board around it 
   await desk.app.close()
   expect(await desk.savedInk()).toHaveLength(1)
 })
+
+/** Follows the card's box in every frame until it is told to stop. */
+async function film(desk: Desk) {
+  await desk.page.evaluate(() => {
+    const film = ((window as any).film = { on: true, frames: [] as { left: number; right: number; bottom: number; width: number; height: number }[] })
+    const look = () => {
+      const { left, right, bottom, width, height } = document.querySelector('.tutor-card')!.getBoundingClientRect()
+      film.frames.push({ left, right, bottom, width, height })
+      if (film.on) requestAnimationFrame(look)
+    }
+    look()
+  })
+  return () =>
+    desk.page.evaluate(() => {
+      const { film } = window as any
+      film.on = false
+      return film.frames as { left: number; right: number; bottom: number; width: number; height: number }[]
+    })
+}
+const glides = (desk: Desk) => desk.page.waitForFunction(() => document.querySelector('.tutor-card')!.getAnimations().length > 0, null, { polling: 'raf' })
+const lies = (desk: Desk) => desk.page.waitForFunction(() => !document.querySelector('.tutor-card')!.getAnimations().length)
+const answered = async (desk: Desk) => {
+  await expect(desk.page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(desk.page.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 20_000 })
+  await lies(desk)
+}
+
+test('widens once for a long reply, against its edges, and goes back for a short one', async ({ desk }) => {
+  await desk.launch()
+  // Into the bottom right corner.
+  await desk.draw([100, 65], [2000, 1500])
+  const start = await card(desk)
+  expect(start.width).toBe(340)
+  let stop = await film(desk)
+  await desk.say('At length')
+  await answered(desk)
+  const grown = await stop()
+  expect(grown.at(-1)!.width).toBe(440)
+  // It glides, one way, and what it rests against does not move.
+  expect(new Set(grown.map(({ width }) => Math.round(width))).size).toBeGreaterThan(5)
+  const from = grown.findIndex(({ width }) => width > 341)
+  for (let i = 1; i < grown.length; i++) {
+    expect(grown[i]!.width).toBeGreaterThan(grown[i - 1]!.width - 0.1)
+    if (i >= from) expect(grown[i]!.height).toBeGreaterThan(grown[i - 1]!.height - 0.1)
+    expect(grown[i]!.right).toBeCloseTo(start.x + start.width, 0)
+    expect(grown[i]!.bottom).toBeCloseTo(start.y + start.height, 0)
+  }
+
+  // A long draft makes it taller, never wider.
+  await desk.page.keyboard.insertText('Many words that were spoken without a pause. '.repeat(12))
+  expect((await card(desk)).width).toBe(440)
+  await desk.page.getByLabel('Answer the tutor').fill('')
+  stop = await film(desk)
+  await desk.say('Which problem')
+  await answered(desk)
+  const back = await stop()
+  expect(back.at(-1)!.width).toBe(340)
+  for (let i = 1; i < back.length; i++) {
+    expect(back[i]!.width).toBeLessThan(back[i - 1]!.width + 0.1)
+    expect(back[i]!.right).toBeCloseTo(start.x + start.width, 0)
+  }
+})
+
+test('expands and moves smoothly while it widens', async ({ desk }) => {
+  await desk.launch()
+  await desk.say('At length')
+  await glides(desk)
+  // Pressed on the way, nothing jumps.
+  const [before, after] = await desk.page.evaluate(() => {
+    const look = () => document.querySelector('.tutor-card')!.getBoundingClientRect().toJSON() as DOMRect
+    const seen = look()
+    document.querySelector<HTMLElement>('.card-toggle')!.click()
+    return [seen, look()]
+  })
+  expect(before.width).toBeLessThan(440)
+  for (const side of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(after[side] - before[side])).toBeLessThan(1)
+  await answered(desk)
+  expect((await card(desk)).width).toBe(620)
+  await desk.menu('conversation')
+  await lies(desk)
+  expect(await card(desk)).toMatchObject({ x: 14, y: 42, width: 440 })
+
+  // Held by the pointer, it stays in the hand.
+  await desk.say('Which problem')
+  await answered(desk)
+  await desk.say('At length')
+  await desk.move([100, 65])
+  await desk.press()
+  await desk.move([140, 105], 4)
+  await glides(desk)
+  await desk.move([180, 145], 4)
+  expect(await card(desk)).toMatchObject({ x: 94, y: 122 })
+  await desk.release()
+  await answered(desk)
+  expect(await card(desk)).toMatchObject({ x: 94, y: 122, width: 440 })
+})
+
+test('is not wider in a small window, and opens at the width of its last message', async ({ desk }) => {
+  await desk.launch()
+  await desk.say('At length')
+  await answered(desk)
+  await desk.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(720, 480))
+  await expect.poll(async () => (await card(desk)).width).toBe(340)
+  const { x, y, height } = await card(desk)
+  expect([x, y]).toEqual([14, 42])
+  expect(y + height).toBeLessThanOrEqual(480)
+  await desk.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 800))
+  await desk.app.close()
+  await desk.launch()
+  await expect.poll(() => card(desk)).toMatchObject({ x: 14, y: 42, width: 440 })
+})

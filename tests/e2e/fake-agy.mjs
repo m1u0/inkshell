@@ -65,6 +65,14 @@ $$v_C(t) = V_0 e^{-t/(RC)}$$` : 'Find the roots of $x^2+5x+6=0$.',
     const exact = active && JSON.parse(active[1]).content?.includes('25\\,\\mu')
     return reply(`Checked ${images} images${exact ? ' with exact givens' : ''}${/^Circled/m.test(context) ? ' and a loop' : ''}.`)
   }
+  if (context.endsWith('At length')) {
+    // Slowly enough that the end is not known at the beginning.
+    for (const word of 'The charge on the plates has nowhere to go but through the resistor. '.repeat(12).split(/(?<= )/)) {
+      reply(word)
+      await new Promise((resolve) => setTimeout(resolve, 15))
+    }
+    return
+  }
   if (context.endsWith('Erase selection')) {
     const result = await callTool(server, 'canvas_remove', { objectId: 'selection' })
     const text = result.isError ? 'Nothing erased' : 'Selection erased'

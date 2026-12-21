@@ -13,6 +13,14 @@ export const moved = (card: Rect, dx: number, dy: number, room: Room): Rect => (
   y: clamp(card.y + dy, room.height - card.height)
 })
 
+/** The same card at another size. What it rests against stays still, as on the screen. */
+export const resized = (card: Rect, { width, height }: Room, { side, y }: CardPlace): Rect => ({
+  x: side === 'right' ? right(card) - width : card.x,
+  y: y === null ? bottom(card) - height : card.y,
+  width,
+  height
+})
+
 /** How to remember where the card is. One that rests on the bottom edge stays there and grows upward. */
 export function placeOf(card: Rect, room: Room): CardPlace {
   const toRight = room.width - right(card)

@@ -3,7 +3,7 @@ import type { CardPlace, Rect } from '../../shared/types'
 import { distanceTo, holds, overlaps } from '../canvas/geometry'
 import type { Reply } from '../input/reply'
 import { amount, token } from '../styles/tokens'
-import { moved, placeOf } from './card-place'
+import { moved, placeOf, resized } from './card-place'
 import { CollapseIcon, ExpandIcon } from './icons'
 import { SendButton } from './SendButton'
 import type { Menu } from './TopRow'
@@ -29,6 +29,8 @@ interface Props {
   reply: Reply
   place: CardPlace | null
   onPlace(place: CardPlace): void
+  /** The last message needs the wider card. */
+  isLong: boolean
   /** It shows the whole conversation. */
   isExpanded: boolean
   onExpand(isExpanded: boolean): void
@@ -49,11 +51,29 @@ const rectOf = (element: Element): Rect => {
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** How the card changes its size, and how one set of lines leaves before the other comes. */
+function paces() {
+  const timing = { duration: calm() ? 0 : amount('--t-expand'), easing: token('--ease'), fill: 'both' } as const
+  const leave = { ...timing, duration: timing.duration / 5, easing: 'linear' }
+  const come = { ...timing, duration: timing.duration / 2, delay: timing.duration / 5, easing: 'ease-out' }
+  return { timing, leave, come }
+}
+
+/** A copy of the last message that keeps its lines, to fade in or out over the message itself. */
+function copyOf(words: Element, width: number) {
+  const copy = words.cloneNode(true) as HTMLElement
+  copy.className = 'small-words'
+  copy.ariaHidden = 'true'
+  copy.style.width = `${width}px`
+  words.after(copy)
+  return copy
+}
+
 /**
  * The last message, on a card that stays where the student puts it. Expanded, it is a page with the whole conversation
  * and the board behind it.
  */
-export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved, onPlace, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
+export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved, onPlace, isLong, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
   const lane = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -66,12 +86,78 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
   const [isCovered, setCovered] = useState(false)
   const replying = !!reply.draft
 
-  const drag = useRef<{ x: number; y: number; lastY: number; /** Null on the page, where a drag scrolls. */ from: Rect | null; moved: boolean } | null>(null)
+  const drag = useRef<{ x: number; y: number; lastY: number; /** Null on the page, where a drag scrolls. */ from: Rect | null; place: CardPlace; moved: boolean } | null>(null)
 
-  // ---- Expanding
+  // ---- Its width
 
   /** Where the card rests over the board, while it is not there. */
   const compact = useRef<Rect | null>(null)
+  /** The card and its lines as they were last on the screen. */
+  const seen = useRef<{ width: number; height: number; lines: number } | null>(null)
+  const widening = useRef<Animation[]>([])
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      const { width, height } = rectOf(card.current!)
+      seen.current = { width, height, lines: scroller.current!.firstElementChild!.clientWidth }
+    })
+    observer.observe(card.current!)
+    return () => observer.disconnect()
+  }, [scroller])
+
+  /**
+   * The card glides to its new size from the one it was last seen at. What it rests against stays still, and the reply moves
+   * with the edge. Words that arrive on the way have their final lines at once. Those that were there get theirs the
+   * way they do on the page: the one set fades away before the other comes.
+   */
+  const settle = useCallback(
+    (hasWords: boolean) => {
+      const from = seen.current
+      // On the page the width says nothing, and a card on its way there or back is seen to when it lands.
+      if (!from || compact.current) return
+      const element = card.current!
+      const thread = scroller.current!.firstElementChild!
+      for (const animation of widening.current) animation.cancel()
+      thread.querySelector('.small-words')?.remove()
+      // Fewer lines now, but more to come: the height waits for them instead of going up and down again.
+      if (hasWords && isBusy) element.style.setProperty('--least', `${from.height}px`)
+      const to = rectOf(element)
+      if (calm() || Math.hypot(to.width - from.width, to.height - from.height) < 1) return
+
+      const { timing, leave, come } = paces()
+      const width = `${thread.clientWidth}px`
+      // More lines may still come, so only the difference fades away.
+      const height = (more: number) => `calc-size(auto, min(size, var(--card-max), ${lane.current!.clientHeight}px) + ${more}px)`
+      const grows = element.animate({ '--width': [`${from.width}px`, `${to.width}px`], height: [height(from.height - to.height), height(0)] }, timing)
+      const motion = (widening.current = [grows, thread.animate({ width: [width, width] }, timing)])
+      if (hasWords) {
+        const words = thread.querySelector('[data-last="true"]')!.firstElementChild!
+        const old = copyOf(words, from.lines)
+        const leaves = old.animate({ opacity: ['1', '0'] }, leave)
+        leaves.onfinish = () => old.remove()
+        motion.push(leaves, words.animate({ opacity: ['0', '1'] }, come))
+      }
+      grows.onfinish = () => {
+        for (const animation of motion) animation.cancel()
+      }
+    },
+    [isBusy, scroller]
+  )
+
+  /** What the card has its width for. */
+  const given = useRef<{ isLong: boolean; turn: Element | null }>({ isLong, turn: null })
+  useLayoutEffect(() => {
+    const before = given.current
+    const turn = scroller.current!.querySelector('[data-last="true"]')
+    given.current = { isLong, turn }
+    const { style } = card.current!
+    const waited = !isBusy && !!style.getPropertyValue('--least')
+    if (waited) style.removeProperty('--least')
+    if (before.isLong !== isLong) settle(before.turn === turn)
+    else if (waited) settle(false)
+  })
+
+  // ---- Expanding
+
   /** Ends the motion where it was going. */
   const land = useRef(() => {})
 
@@ -121,10 +207,10 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
     const from = look()
     const before = last.querySelector('.small-words')
     const [shown, long] = [turns.at(-1) ?? words, words].map((part) => (compact.current ? getComputedStyle(part).opacity : '0'))
-    const short = before ? getComputedStyle(before).opacity : opens ? '1' : '0'
+    const short = !compact.current ? getComputedStyle(words).opacity : before ? getComputedStyle(before).opacity : opens ? '1' : '0'
     for (const running of element.getAnimations({ subtree: true })) if (!(running instanceof CSSAnimation || running instanceof CSSTransition)) running.cancel()
     before?.remove()
-    if (!compact.current) compact.current = from.card
+    compact.current ??= rectOf(element)
 
     const { scrollTop } = view
     layOut(opens)
@@ -135,12 +221,8 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
       scrollBy(scrollTop - view.scrollTop)
     }
     const laid = opens ? to : look()
-    const small = last.getAttribute('data-author') !== 'student' && words.clientWidth > amount('--card-width') - 2 * amount('--card-pad-x') ? (words.cloneNode(true) as HTMLElement) : null
-    if (small) {
-      small.className = 'small-words'
-      small.ariaHidden = 'true'
-      last.append(small)
-    }
+    const lines = compact.current.width - 2 * amount('--card-pad-x')
+    const small = last.getAttribute('data-author') !== 'student' && words.clientWidth > lines ? copyOf(words, lines) : null
     onExpand(opens)
 
     const end = () => {
@@ -150,11 +232,11 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
       if (opens) return
       layOut(false)
       compact.current = null
+      // The message changed on the way.
+      if (given.current.isLong !== isLong) settle(true)
     }
-    const timing = { duration: calm() ? 0 : amount('--t-expand'), easing: token('--ease'), fill: 'both' } as const
+    const { timing, leave, come } = paces()
     const fade = opens ? timing : { ...timing, duration: timing.duration / 2 }
-    const leave = { ...timing, duration: timing.duration / 5, easing: 'linear' }
-    const come = { ...timing, duration: timing.duration / 2, delay: timing.duration / 5, easing: 'ease-out' }
     const shift = (part: 'turn' | 'words' | 'reply') => (at: typeof from) => `${at[part].x - laid[part].x}px ${at[part].y - laid[part].y}px`
     const place = ({ card: { x, y, width, height } }: typeof from) => ({ left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, position: 'fixed', margin: 0, maxWidth: 'none', maxHeight: 'none' })
     const { width, height } = laid.card
@@ -172,7 +254,7 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
     ]
     land.current = end
     grows.onfinish = end
-  }, [isExpanded, onExpand, layOut, scrollBy, scroller])
+  }, [isExpanded, isLong, onExpand, layOut, settle, scrollBy, scroller])
 
   // ---- What else is on the screen
 
@@ -251,7 +333,7 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
     land.current()
     const from = rectOf(card.current!)
     const room = rectOf(lane.current!)
-    drag.current = { x: event.clientX, y: event.clientY, lastY: event.clientY, from: isExpanded ? null : { ...from, x: from.x - room.x, y: from.y - room.y }, moved: false }
+    drag.current = { x: event.clientX, y: event.clientY, lastY: event.clientY, from: isExpanded ? null : { ...from, x: from.x - room.x, y: from.y - room.y }, place: latest.current, moved: false }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -269,7 +351,8 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
     }
     card.current!.dataset.dragging = 'true'
     const room = rectOf(lane.current!)
-    put(placeOf(moved(now.from, dx, dy, room), room))
+    // It may be changing its width under the pointer.
+    put(placeOf(moved(resized(now.from, rectOf(card.current!), now.place), dx, dy, room), room))
   }
 
   const onPointerUp = () => {
@@ -308,7 +391,7 @@ export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved,
   return (
     <>
       {isExpanded && <div className="beside-page" onPointerDown={toggle} />}
-      <div ref={lane} className="card-lane" data-side={side} style={{ '--x': `${x}px`, '--y': y === null ? '100%' : `${y}px` } as React.CSSProperties}>
+      <div ref={lane} className="card-lane" data-side={side} data-long={isLong} style={{ '--x': `${x}px`, '--y': y === null ? '100%' : `${y}px` } as React.CSSProperties}>
         <section
           ref={card}
           className="card tutor-card"

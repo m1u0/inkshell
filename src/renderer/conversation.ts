@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Activity, Message, Notebook, TurnRequest, TutorErrorKind } from '../shared/types'
+import { isLong } from './components/card-width'
 import { amount } from './styles/tokens'
 
 /** What can stand between a question and its answer. The last two never reach main. */
@@ -30,6 +31,8 @@ interface Live {
 export interface Conversation {
   /** Never empty. The last one may still be arriving. */
   messages: readonly Message[]
+  /** The tutor's last words are many, counting those that have yet to appear. */
+  isLong: boolean
   /** What the tutor is doing, from the moment it is asked until it starts answering. */
   activity: Activity | null
   isBusy: boolean
@@ -135,8 +138,11 @@ export function useConversation(notebook: Notebook, penRests: () => Promise<void
 
   const answer: Message | null = live && words > 0 ? { id: `${live.turnId}-reply`, author: 'tutor', text: pieces(arrived).slice(0, words).join(''), createdAt: 0 } : null
 
+  const last = messages.at(-1)!
+
   return {
     messages: answer ? [...messages, answer] : messages,
+    isLong: answer ? isLong(arrived) : last.author === 'tutor' && isLong(last.text),
     activity: live && !live.error && !answer ? live.activity : null,
     isBusy: !!live && !live.error,
     error: live?.error ?? null,

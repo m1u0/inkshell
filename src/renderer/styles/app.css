@@ -580,6 +580,13 @@ header[data-inking='true'] * {
   align-items: flex-end;
 }
 
+/* The card's width. A property of its own, so the card can glide from one to another without leaving its place. */
+@property --width {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* The space above the card. It gives way when the card needs the room. */
 .card-lane::before {
   flex: 0 1 var(--y);
@@ -587,13 +594,15 @@ header[data-inking='true'] * {
 }
 
 .tutor-card {
-  --beside: max(0px, min(var(--x), 100% - var(--card-width)));
+  --width: var(--card-width);
+  --beside: max(0px, min(var(--x), 100% - var(--width)));
   position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
-  width: var(--card-width);
+  width: var(--width);
   max-width: 100%;
+  min-height: min(var(--least, 0px), 100%);
   max-height: min(var(--card-max), 100%);
   margin: 0 var(--beside);
   cursor: grab;
@@ -601,6 +610,11 @@ header[data-inking='true'] * {
   touch-action: none;
   transition: opacity var(--t-in) ease-out;
   user-select: none;
+}
+
+/* Wider for a long message, but in a small window more than half of it stays free. */
+.card-lane[data-long='true'] .tutor-card {
+  --width: clamp(var(--card-width), 50% - var(--edge), var(--card-wide));
 }
 
 .tutor-card[data-dragging='true'] {
@@ -673,7 +687,7 @@ header[data-inking='true'] * {
 .card-clip,
 .card-page {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
@@ -727,7 +741,7 @@ header[data-inking='true'] * {
 
 .message {
   position: relative;
-  flex: 0 1000 auto;
+  flex: 1 1000 auto;
   min-height: 0;
   padding: var(--card-pad-y) var(--card-pad-x);
   overflow: hidden;
@@ -745,12 +759,7 @@ header[data-inking='true'] * {
   padding-bottom: 0;
 }
 
-.card-lane[data-page='true'] :is(.card-clip, .card-page) {
-  flex-grow: 1;
-}
-
 .card-lane[data-page='true'] .message {
-  flex-grow: 1;
   padding: var(--page-pad);
 }
 
@@ -785,11 +794,10 @@ header[data-inking='true'] * {
   margin-top: var(--turn);
 }
 
-/* The last message with the lines it has on the small card, while one turns into the other. */
+/* The last message with the lines it had before, or has on the card, while one set turns into the other. */
 .small-words {
   position: absolute;
   inset: 0 auto auto 0;
-  width: var(--card-words);
 }
 
 .card-lane[data-page='true'] [data-author='student'] .words {

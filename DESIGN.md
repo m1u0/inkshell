@@ -132,7 +132,9 @@ There is one text box and two ways to fill it: typing, or (recommended) dictatio
 
 ### 3.7 The Tutor Card
 
-- **One message at a time:** The compact card (`340px`) shows only the latest message—usually the tutor's, or the student's own words with the activity line until the reply begins—and the reply box. Earlier messages are not shown or scrollable there.
+- **One message at a time:** The compact card shows only the latest message—usually the tutor's, or the student's own words with the activity line until the reply begins—and the reply box. Earlier messages are not shown or scrollable there.
+- **Two widths, by how much there is to read:** The card is `340px` wide, about 41 letters a line. When the tutor's message has about twelve lines of running text, so the card would be taller than it is wide, it becomes `440px`, about 55 letters: a quarter fewer lines on about the same area. Formulas and short lines do not count, because they would stay as tall. The student's own words, a draft and the app's notes never widen it, and in a small window it leaves more than half free.
+- **Widens once, quietly:** The width is told from all of the reply that has arrived, usually before most of it is shown, and never goes back within a message. The card glides (`360ms`) away from the edges it rests on, the reply line moves with it, and old lines fade out before the new ones fade in. While words still arrive it keeps its height for them to fill.
 - **Movable, remembered:** Drag the card anywhere; its place is kept between launches and always stays inside the window. It has no size of its own to adjust.
 - **Expand when you want the history:** Double-click, `Cmd+E`, or a small button just outside the card's top corner, on the side away from the nearer window edge. The button appears when the pointer comes within `64px` of the card and stays hidden while the student writes nearby.
 - **One continuous motion:** The card's box, the text, and the surrounding turns glide together (`360ms`) into the conversation page and back. The motion starts from wherever things are, so it can be reversed halfway.
@@ -455,6 +457,7 @@ inkshell/
 │       │   ├── NotebookMenu.tsx       # Open, create, rename, delete, undo delete
 │       │   ├── TutorCard.tsx          # The last message and the reply; stays where it is dragged, expands into the conversation
 │       │   ├── card-place.ts          # Moving inside the window, and how the place is remembered
+│       │   ├── card-width.ts          # Whether a message is long enough for the wider card
 │       │   ├── SendButton.tsx         # Send and stop
 │       │   ├── Thread.tsx             # Every message, in order, and what the app has to say. Only the student's get a bubble
 │       │   ├── use-thread.ts          # Rests on the last message, and scrolls

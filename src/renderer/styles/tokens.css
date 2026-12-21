@@ -67,6 +67,7 @@
   --tool-gap: 2px;
   --icon: 17px;
   --card-width: 340px;
+  --card-wide: 440px; /* For a long message. About 55 letters on a line. */
   --card-radius: 22px;
   --card-pad-y: 10px;
   --card-pad-x: 14px;

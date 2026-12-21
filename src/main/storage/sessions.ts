@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, parse } from 'node:path'
 import { z } from 'zod'
 import { notebookIdSchema, previewSchema, providerSchema, sceneSchema, scrollSchema } from '../../shared/schemas'
@@ -196,10 +196,16 @@ export class Sessions {
     const now = Date.now()
     const meta = metaSchema.parse({ id, title: 'New notebook', named: false, createdAt: now, updatedAt: now })
     await mkdir(this.path(id, ''), { mode: 0o700 })
-    await atomicWrite(this.path(id, 'scene.excalidraw'), emptyScene)
+    try {
+      await atomicWrite(this.path(id, 'scene.excalidraw'), emptyScene)
+      await atomicWrite(this.path(id, 'messages.json'), '[]')
+      await this.commit(meta)
+    } catch (error) {
+      // Half a notebook would come back at the next launch as a recovered one.
+      if (!this.books.has(id)) await rm(this.path(id, ''), { recursive: true, force: true }).catch(console.error)
+      throw error
+    }
     this.inspected.add(id)
-    await atomicWrite(this.path(id, 'messages.json'), '[]')
-    await this.commit(meta)
     await this.settings.update({ last: id })
     return { ...summary(meta), scroll: meta.scroll, messages: [], scene: null, activeTurn: null }
   }

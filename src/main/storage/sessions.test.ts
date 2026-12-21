@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
+import * as settings from './settings'
 import { Sessions, titleFrom } from './sessions'
 import type { Message, SaveNotebook } from '../../shared/types'
 
@@ -92,6 +93,19 @@ it('clears what a crash left of unfinished writes, and nothing else', async () =
   for (const file of unfinished) await expect(readFile(file)).rejects.toThrow('ENOENT')
   for (const file of kept) expect(await readFile(file, 'utf8')).toBe('half')
   expect((await store.open(id)).scene).toBe(save(1).scene)
+})
+it.each(['scene.excalidraw', 'messages.json', 'meta.json'])('leaves no half notebook behind when its %s cannot be written', async (file) => {
+  const write = settings.atomicWrite
+  const full = vi.spyOn(settings, 'atomicWrite').mockImplementation(async (path, data) => {
+    if (path.endsWith(file)) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+    return write(path, data)
+  })
+  await expect(store.create()).rejects.toThrow('disk full')
+  full.mockRestore()
+  expect(await readdir(join(root, 'sessions'))).toEqual([id])
+  store = new Sessions(root, trash)
+  await store.init()
+  expect(store.list().map((book) => book.id)).toEqual([id])
 })
 it('restores a removed book and trashes leftovers after a restart', async () => {
   await store.remove(id)

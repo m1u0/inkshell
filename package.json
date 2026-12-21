@@ -1,7 +1,7 @@
 {
   "name": "inkshell",
   "productName": "Inkshell",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A whiteboard with a Socratic tutor beside you.",
   "private": true,
   "type": "module",

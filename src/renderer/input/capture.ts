@@ -1,5 +1,7 @@
 import { type RefObject, useEffect } from 'react'
-import { spaced } from './arrival'
+
+/** Adds text to what is already there, with a space between the two when one is needed. */
+export const spaced = (before: string, text: string): string => (before && !/\s$/.test(before) && !/^[\s.,;:!?)]/.test(text) ? ` ${text}` : text)
 
 /** A field the student opened on purpose, such as a notebook's name, keeps its own text. */
 const isOwnField = (element: Element | null): element is HTMLInputElement => element instanceof HTMLInputElement
@@ -35,9 +37,7 @@ export function useTextCapture(box: RefObject<HTMLTextAreaElement | null>): void
       if (!text) return
       focus()
       // Through the editor rather than by setting the value, so undo in the box still works.
-      target.dataset.pasted = 'true'
       document.execCommand('insertText', false, spaced(target.value.slice(0, target.selectionStart), text.replace(/\s+$/, '')))
-      delete target.dataset.pasted
     }
 
     // Pressing a control or the board must not take the keyboard away.

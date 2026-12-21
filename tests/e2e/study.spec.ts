@@ -103,13 +103,14 @@ test('a circle drawn while answering points at something and is never kept', asy
   expect(await desk.savedInk()).toHaveLength(1)
 })
 
-test('dictated words send themselves, typed words wait', async ({ desk }) => {
+test('dictated words wait for Return, like typed ones', async ({ desk }) => {
   await desk.launch()
   await desk.page.keyboard.insertText('I think the sign is wrong.')
-  await expect(desk.page.locator('.message')).toContainText('What is', { timeout: 10_000 })
-  await desk.type('I think')
   await desk.page.waitForTimeout(3500)
-  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('I think')
+  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('I think the sign is wrong.')
+  await expect(desk.page.locator('.message')).toHaveText('What are you working on?')
+  await desk.page.keyboard.press('Enter')
+  await expect(desk.page.locator('.message')).toContainText('What is')
 })
 
 test('without Antigravity the card says so and the board still works', async ({ desk }) => {

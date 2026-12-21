@@ -223,10 +223,10 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
     },
     [onMenu]
   )
-  const restart = reply.restart
+  const { touched } = reply
   useEffect(() => {
-    if (inking) restart()
-  }, [inking, restart])
+    if (inking) touched()
+  }, [inking, touched])
 
   const note = autosave.isFailing ? <UnsavedNote onRetry={() => void autosave.flush().catch(console.error)} /> : noteFor(conversation, status, retry)
 
@@ -310,7 +310,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
           />
         )}
       </TopRow>
-      <TutorCard canCheck={canCheck} handle={card} box={box} reply={reply} place={settings.card} onPlace={(place) => onSettings({ card: place })} isExpanded={isExpanded} onExpand={setExpanded} isInking={inking} isBusy={conversation.isBusy} onStop={conversation.cancel} menu={menu}>
+      <TutorCard canSend={canSend} canCheck={canCheck} handle={card} box={box} reply={reply} place={settings.card} onPlace={(place) => onSettings({ card: place })} isExpanded={isExpanded} onExpand={setExpanded} isInking={inking} isBusy={conversation.isBusy} onStop={conversation.cancel} menu={menu}>
         <Thread messages={conversation.messages} activity={conversation.activity} note={note} problems={study.problems} active={study.active} onJump={study.go} />
       </TutorCard>
     </div>

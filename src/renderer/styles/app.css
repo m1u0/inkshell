@@ -740,7 +740,7 @@ header[data-inking='true'] * {
   mask-image: linear-gradient(transparent, #000 min(var(--above), var(--leading-talk) * 1.5), #000 calc(100% - min(var(--below), var(--leading-talk) * 2)), transparent);
 }
 
-.tutor-card[data-replying='true'] .message {
+.card-lane:not([data-page='true']) .message {
   min-height: calc(var(--leading-talk) + var(--card-pad-y));
   padding-bottom: 0;
 }
@@ -899,48 +899,37 @@ header[data-inking='true'] * {
   animation-delay: calc(var(--turn) * 0.3 * var(--t-redraw));
 }
 
-/* The reply box always has its full size and the keyboard, so dictation can find it.
-   While it is empty it is transparent and takes no room. */
+/* Always open, and it always has the keyboard. The button sits in the card's round corner. */
 .reply {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  padding: 0 var(--card-pad-x);
-  opacity: 0;
-}
-
-.tutor-card[data-replying='true'] .reply {
   position: relative;
+  display: flex;
   flex: 0 1 auto;
-  min-height: calc(var(--reply-gap) + var(--leading-talk) + var(--card-pad-y));
-  padding-block: var(--reply-gap) var(--card-pad-y);
-  opacity: 1;
+  min-height: calc(var(--reply-gap) + var(--send) + var(--reply-edge));
+  padding: var(--reply-gap) var(--reply-edge) var(--reply-edge) var(--card-pad-x);
+  gap: var(--gap);
+  align-items: flex-end;
 }
 
 .card-lane[data-page='true'] .reply {
-  position: relative;
   flex: none;
   min-height: 0;
-  gap: var(--gap);
-  align-items: flex-end;
   margin: 0 var(--reply-edge) var(--reply-edge);
   /* The words line up with the conversation, and the button with the round corner. */
   padding: var(--send-inset) var(--send-inset) var(--send-inset) calc(var(--page-pad) - var(--reply-edge));
   border-radius: calc(var(--send) / 2 + var(--send-inset));
   background: var(--paper);
   box-shadow: inset 0 0 0 var(--divider) var(--hover);
-  opacity: 1;
 }
 
 .reply textarea {
   display: block;
   width: 100%;
-  height: var(--leading-talk);
-  overflow: hidden;
+  max-height: calc(var(--leading-talk) * var(--reply-rows));
+  margin: calc((var(--send) - var(--leading-talk)) / 2) 0;
+  overflow-y: auto;
+  field-sizing: content;
   caret-color: var(--ink);
-  cursor: inherit;
+  cursor: text;
   color: var(--quiet);
   font-size: var(--text-talk);
   letter-spacing: var(--tracking-talk);
@@ -950,8 +939,6 @@ header[data-inking='true'] * {
 }
 
 .card-lane[data-page='true'] textarea {
-  cursor: text;
-  margin: calc((var(--send) - var(--leading-talk)) / 2) 0;
   color: var(--ink);
 }
 
@@ -959,33 +946,19 @@ header[data-inking='true'] * {
   color: var(--off);
 }
 
-.tutor-card[data-replying='true'] textarea {
-  cursor: text;
-  height: auto;
-  max-height: calc(var(--leading-talk) * var(--reply-rows));
-  overflow-y: auto;
-  field-sizing: content;
-}
-
-/* Filled, it waits to be pressed. With a ring, the words go by themselves when it has closed. */
+/* The one thing on the card to press. Flat until there is something to send, or to stop. */
 .send {
-  position: relative;
-  display: none;
+  display: grid;
   flex: none;
+  place-items: center;
   width: var(--send);
   height: var(--send);
   border-radius: 50%;
-  background: var(--hover);
   color: var(--off);
   transition:
     background-color var(--t-in) ease-out,
     color var(--t-in) ease-out,
     opacity var(--t-hover) ease-out;
-}
-
-.card-lane[data-page='true'] .send {
-  display: grid;
-  place-items: center;
 }
 
 .send[data-ready='true'] {
@@ -995,32 +968,6 @@ header[data-inking='true'] * {
 
 .send[data-ready='true']:hover {
   opacity: 0.85;
-}
-
-.send[data-leaving='true'] {
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.send-ring {
-  position: absolute;
-  inset: 0;
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
-  stroke-linecap: round;
-  rotate: -90deg;
-}
-
-.send-ring circle {
-  stroke-dasharray: 1;
-  animation: close-ring var(--t-send) linear both;
-}
-
-@keyframes close-ring {
-  from {
-    stroke-dashoffset: 1;
-  }
 }
 
 /* ---- Words from the app itself */
@@ -1046,42 +993,6 @@ header[data-inking='true'] * {
 
 .note-action:hover {
   background: var(--press);
-}
-
-/* The check occupies the trailing end of the compact card, without opening a text field. */
-.card-lane:not([data-page='true']) .tutor-card[data-check='true'] .message {
-  padding-right: calc(var(--card-pad-x) + var(--pill) + var(--gap));
-}
-
-.card-lane:not([data-page='true']) .tutor-card[data-replying='false'] .reply {
-  pointer-events: none;
-}
-
-.card-lane:not([data-page='true']) .tutor-card[data-check='true'] .reply {
-  opacity: 1;
-  top: var(--send-inset);
-  right: var(--send-inset);
-  bottom: auto;
-  padding: 0;
-  justify-content: flex-end;
-}
-
-.card-lane:not([data-page='true']) .tutor-card[data-check='true'] textarea {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.send.check {
-  display: grid;
-  place-items: center;
-  width: var(--pill);
-  height: var(--pill);
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.tutor-card[data-inking='false'][data-hidden='false'] .send.check {
-  pointer-events: auto;
 }
 
 .problem-link {
@@ -1110,8 +1021,7 @@ header[data-inking='true'] * {
   display: flex;
 }
 
-.problem-link:hover,
-.send.check:hover {
+.problem-link:hover {
   background: var(--press);
 }
 

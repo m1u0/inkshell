@@ -180,25 +180,35 @@ test('a double click opens the page and closes it, but not in the reply', async 
   expect(await desk.savedInk()).toHaveLength(0)
 })
 
-test('one button sends, stops, and shows when spoken words are about to go', async ({ desk }) => {
+test('one button sends and stops, on the page and on the card', async ({ desk }) => {
   await desk.launch()
   await desk.menu('conversation')
   const send = desk.page.getByRole('button', { name: 'Send' })
   await expect(send).toHaveAttribute('aria-disabled', 'true')
   await desk.type('A typed question')
   await expect(send).toHaveAttribute('aria-disabled', 'false')
-  await expect(desk.page.locator('.send-ring')).toHaveCount(0)
   await send.click()
   await expect(desk.page.getByRole('button', { name: 'Stop' })).toBeVisible()
   await desk.page.getByRole('button', { name: 'Stop' }).click()
   await expect(send).toBeVisible()
 
-  await desk.page.evaluate(() => document.execCommand('insertText', false, 'some words that were spoken'))
-  await expect(desk.page.locator('.send-ring')).toBeVisible()
-  // Touching the keyboard keeps them.
-  await desk.page.keyboard.press('ArrowLeft')
-  await expect(desk.page.locator('.send-ring')).toHaveCount(0)
-  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('some words that were spoken')
+  await desk.menu('conversation')
+  await expect(send).toHaveAttribute('aria-disabled', 'true')
+  await expect(desk.page.getByPlaceholder('Talk or draw')).toBeVisible()
+  // The page has closed, and the board can be drawn on again.
+  await expect.poll(async () => (await card(desk)).width).toBe(340)
+  // New ink is enough to send. It needs no words.
+  await desk.draw([600, 300], [720, 300])
+  await expect(send).toHaveAttribute('data-ready', 'true')
+  await expect(desk.page.getByPlaceholder('Talk or send')).toBeVisible()
+  await send.click()
+  await expect(desk.page.locator('.message')).toContainText('Checked 1 images')
+  await expect(send).toHaveAttribute('data-ready', 'false')
+  await desk.page.keyboard.insertText('some words that were spoken')
+  await expect(send).toHaveAttribute('aria-disabled', 'false')
+  await send.click()
+  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('')
+  await expect(desk.page.locator('.message')).toContainText('What is')
 })
 
 test('its button comes when the pointer is near, and leaves the board around it to the pen', async ({ desk }) => {

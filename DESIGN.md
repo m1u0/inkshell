@@ -123,9 +123,9 @@ There is one text box and two ways to fill it: typing, or (recommended) dictatio
   - The box holds keyboard focus by default. Clicking a control or drawing on the canvas never takes it away, and the caret comes back if Excalidraw clears it.
   - Window-level `keydown` and `paste` handlers catch anything that arrives while focus is elsewhere.
   - The one exception is a field the student deliberately opened, such as renaming a notebook.
-- **Quiet while composing:** On the card, the reply is quiet gray text under the message, with no focus ring or border; on the expanded page it sits in a pill at the bottom. While the reply is empty it takes no space on the card, so the card is only as tall as the message. The box stays full-size and focused but transparent, so dictation tools can still find it.
-- **Sending:** Pasted or dictated text sends itself after a 2.6-second pause; any key cancels that. Typed text waits for `Enter` (`Shift+Enter` for a new line). With an empty reply, `Enter` or the check button sends new handwriting or a pointing loop for review. The check appears only when a review is available. Pausing while writing never sends a turn. `Esc` stops the tutor.
-- **One button on the page:** Expanded, a single button sends while composing and stops while the tutor answers, with a ring around it counting down the dictation pause.
+- **Always open:** On the card, the reply is a line of quiet gray text under the message, with no focus ring or border; on the expanded page it sits in a pill at the bottom. While empty it says “Talk or draw”, or “Talk or send” once there is new work on the board. It says talk rather than type because dictation is the better way to work. It is always visible and focused, so dictation tools can find it.
+- **Sending:** Nothing sends itself. Typed, pasted and dictated text all wait for `Enter` (`Shift+Enter` for a new line) or the send button beside the words. With an empty reply, `Enter` or the same button sends new handwriting or a pointing loop for review, when there is any. Pausing while writing never sends a turn. `Esc` stops the tutor.
+- **One button:** A single button sends while composing and stops while the tutor answers. It is a return symbol in the card's bottom right corner: flat and faint when there is nothing to send, and in a solid ink circle when there are words or new work on the board. Nothing else on the card is solid.
 - **`Esc`, in order:** closes a menu, clears the selection, collapses the page, and only then stops the tutor, and only if the reply is empty.
 - **Never in the way of the pen:** While Neon is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
 - **No attachment controls:** What the tutor sees is decided automatically (Section 5.3), so there is nothing to toggle.
@@ -447,7 +447,7 @@ inkshell/
 │       │   ├── NotebookMenu.tsx       # Open, create, rename, delete, undo delete
 │       │   ├── TutorCard.tsx          # The last message and the reply; stays where it is dragged, expands into the conversation
 │       │   ├── card-place.ts          # Moving inside the window, and how the place is remembered
-│       │   ├── SendButton.tsx         # Send, stop, and the ring before spoken words send themselves
+│       │   ├── SendButton.tsx         # Send and stop
 │       │   ├── Thread.tsx             # Every message, in order, and what the app has to say. Only the student's get a bubble
 │       │   ├── use-thread.ts          # Rests on the last message, and scrolls
 │       │   ├── MessageText.tsx, settle-math.ts   # Markdown and math; punctuation stays with its formula
@@ -457,8 +457,7 @@ inkshell/
 │       │   └── icons.tsx, when.ts
 │       ├── input/
 │       │   ├── capture.ts             # Text typed or pasted anywhere goes to the reply
-│       │   ├── reply.ts               # The draft; dictated words send themselves
-│       │   └── arrival.ts             # Tells dictation from typing
+│       │   └── reply.ts               # The draft, until the student sends it
 │       ├── styles/
 │       │   ├── tokens.css             # Every value, light and dark
 │       │   ├── tokens.ts              # Reads a token from code
@@ -491,7 +490,7 @@ inkshell/
 *Goal: Seamless voice + handwriting tutoring with Gemini 4 Neon.*
 - Build the `agy acp --stdio` client in Main (initialize, auth preflight and sign-in, `session/new`, `session/resume`, streaming notifications, permission gate, model/thinking-level switching, crash recovery).
 - Build the movable tutor card with streaming Markdown + KaTeX, the activity line, and the expanded conversation (instead of the planned side panel).
-- Build the Wispr Flow–first reply box (text inserted anywhere in the window lands in it; dictated words send themselves after a pause).
+- Build the Wispr Flow–first reply box (text inserted anywhere in the window lands in it, and waits for `Enter`).
 - Implement the context pipeline: what changed since the tutor last looked, with pictures of only those parts (instead of the planned attachment pill).
 
 ### Milestone 3 — Bidirectional Shared Canvas (MCP) & Final Craft Pass ✓
@@ -502,5 +501,5 @@ inkshell/
 
 ### Still to verify by hand
 - Pen hover, side button, and double-tap behavior on the physical tablet.
-- Wispr Flow dictation with the send countdown.
+- Wispr Flow dictation into the reply box.
 - Moving the window by dragging the top row.

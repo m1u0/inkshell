@@ -69,20 +69,14 @@ export const CollapseIcon = () => (
   </svg>
 )
 
-export const SendIcon = () => (
-  <svg className="icon" {...line} strokeWidth={1.8}>
-    <path d="M10 15.500v-11M5.500 9L10 4.500 14.500 9" />
+export const ReturnIcon = () => (
+  <svg className="icon" {...line}>
+    <path d="M15.500 5v4.500a2 2 0 0 1-2 2H4.500M8 8l-3.500 3.500L8 15" />
   </svg>
 )
 
 export const StopIcon = () => (
   <svg className="icon" {...line}>
     <rect x="6" y="6" width="8" height="8" rx="1.500" fill="currentColor" />
-  </svg>
-)
-
-export const CheckIcon = () => (
-  <svg className="icon" {...line} strokeWidth={1.8}>
-    <path d="M4 10.5l4 4 8-9" />
   </svg>
 )

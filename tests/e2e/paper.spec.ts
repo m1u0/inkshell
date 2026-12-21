@@ -28,11 +28,11 @@ test('a mixed problem is one vector, one undo, and remains exact after restart',
 
   await desk.launch()
   await desk.draw([620, 500], [690, 505])
-  const check = desk.page.getByRole('button', { name: 'Check my work' })
-  await expect(check).toBeVisible()
+  const check = desk.page.getByRole('button', { name: 'Send' })
+  await expect(check).toHaveAttribute('data-ready', 'true')
   await check.click()
   await expect(desk.page.locator('.turn[data-last=true]')).toContainText('with exact givens')
-  await expect(check).toHaveCount(0)
+  await expect(check).toHaveAttribute('data-ready', 'false')
   await expect(desk.page.getByLabel('Answer the tutor')).toBeFocused()
   await desk.app.close()
   const messages = await saved(desk, 'messages.json')
@@ -59,7 +59,7 @@ test('empty Enter requires new ink or pointing and never names the notebook', as
   await desk.app.close()
   expect(await desk.savedInk()).toHaveLength(1)
   await desk.launch()
-  await expect(desk.page.getByRole('button', { name: 'Check my work' })).toHaveCount(0)
+  await expect(desk.page.getByRole('button', { name: 'Send' })).toHaveAttribute('data-ready', 'false')
 })
 
 test('offscreen problems wait for a tap and history jumps back to the original problem', async ({ desk }) => {
@@ -107,13 +107,11 @@ test('undoing a draft deletion restores words without sending them or undoing th
   await desk.page.keyboard.press('Backspace')
   await desk.menu('undo')
   await expect(box).toHaveValue(draft)
-  expect(await desk.page.locator('.send-ring').count()).toBe(0)
   await box.selectText()
   await desk.page.keyboard.press('Backspace')
   await expect(box).toHaveValue('')
   await desk.menu('undo')
   await expect(box).toHaveValue(draft)
-  expect(await desk.page.locator('.send-ring').count()).toBe(0)
   await desk.app.close()
   expect(await desk.savedInk()).toHaveLength(1)
 })
@@ -129,7 +127,7 @@ test('a silent loop on a phrase in a problem sends a close-up and leaves the pag
   const x = Math.round(problem!.x) + 42
   const y = Math.round(problem!.y) + 39
   await desk.draw([x, y], [x + 90, y], [x + 90, y + 32], [x, y + 32], [x, y + 2])
-  await page.getByRole('button', { name: 'Check my work' }).click()
+  await page.getByRole('button', { name: 'Send' }).click()
   await expect(last).toContainText('with exact givens and a loop')
   await desk.app.close()
   expect(await desk.savedInk()).toHaveLength(0)

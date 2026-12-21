@@ -24,6 +24,7 @@ export interface CardHandle {
 interface Props {
   handle: RefObject<CardHandle | null>
   box: RefObject<HTMLTextAreaElement | null>
+  canSend: boolean
   canCheck: boolean
   reply: Reply
   place: CardPlace | null
@@ -52,7 +53,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * The last message, on a card that stays where the student puts it. Expanded, it is a page with the whole conversation
  * and the board behind it.
  */
-export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
+export function TutorCard({ canSend, canCheck, handle, box, reply, place: saved, onPlace, isExpanded, onExpand, isInking, isBusy, onStop, menu, children }: Props) {
   const lane = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLElement>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -100,13 +101,16 @@ export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace,
     delete element.dataset.dragging
 
     const look = () => {
-      const [onCard, onTurn, inTurn] = [rectOf(element), rectOf(last), rectOf(words)]
+      const [onCard, onTurn, inTurn, onReply] = [rectOf(element), rectOf(last), rectOf(words), rectOf(box)]
+      const reply = getComputedStyle(box)
       const { paddingLeft, paddingTop, backgroundColor, color } = getComputedStyle(words)
       return {
         card: onCard,
         turn: { x: onTurn.x - onCard.x, y: onTurn.y - onCard.y },
         words: { x: inTurn.x + Number.parseFloat(paddingLeft) - onTurn.x, y: inTurn.y + Number.parseFloat(paddingTop) - onTurn.y },
         paint: { backgroundColor, color },
+        reply: { x: onReply.x - onCard.x, y: onReply.y - onCard.y },
+        replyLook: { width: `${onReply.width}px`, padding: reply.padding, backgroundColor: reply.backgroundColor, boxShadow: reply.boxShadow },
         above: `${Math.min(Number.parseFloat(getComputedStyle(view).getPropertyValue('--above')), amount('--leading-talk') * 1.5)}px`
       }
     }
@@ -116,7 +120,7 @@ export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace,
     if (!opens && away > view.clientHeight) scrollBy(away - view.clientHeight)
     const from = look()
     const before = last.querySelector('.small-words')
-    const [shown, long] = [box, words].map((part) => (compact.current ? getComputedStyle(part).opacity : '0'))
+    const [shown, long] = [turns.at(-1) ?? words, words].map((part) => (compact.current ? getComputedStyle(part).opacity : '0'))
     const short = before ? getComputedStyle(before).opacity : opens ? '1' : '0'
     for (const running of element.getAnimations({ subtree: true })) if (!(running instanceof CSSAnimation || running instanceof CSSTransition)) running.cancel()
     before?.remove()
@@ -151,7 +155,7 @@ export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace,
     const fade = opens ? timing : { ...timing, duration: timing.duration / 2 }
     const leave = { ...timing, duration: timing.duration / 5, easing: 'linear' }
     const come = { ...timing, duration: timing.duration / 2, delay: timing.duration / 5, easing: 'ease-out' }
-    const shift = (part: 'turn' | 'words') => (at: typeof from) => `${at[part].x - laid[part].x}px ${at[part].y - laid[part].y}px`
+    const shift = (part: 'turn' | 'words' | 'reply') => (at: typeof from) => `${at[part].x - laid[part].x}px ${at[part].y - laid[part].y}px`
     const place = ({ card: { x, y, width, height } }: typeof from) => ({ left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, position: 'fixed', margin: 0, maxWidth: 'none', maxHeight: 'none' })
     const { width, height } = laid.card
     const nearby = turns.filter((turn) => Math.abs(rectOf(turn).y - laid.card.y) < height * 2)
@@ -162,7 +166,8 @@ export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace,
       view.animate({ '--above': [from.above, to.above] }, timing),
       thread.animate({ translate: [from, to].map(shift('turn')) }, timing),
       words.animate([from, to].map((at) => ({ translate: shift('words')(at), ...at.paint })), timing),
-      ...[...nearby, box].map((other) => other.animate({ opacity: [shown!, opens ? '1' : '0'] }, fade)),
+      box.animate([from, to].map((at) => ({ translate: shift('reply')(at), ...at.replyLook })), timing),
+      ...nearby.map((other) => other.animate({ opacity: [shown!, opens ? '1' : '0'] }, fade)),
       ...(small ? [words.animate({ opacity: [long!, opens ? '1' : '0'] }, opens ? come : leave), small.animate({ opacity: [short, opens ? '0' : '1'] }, opens ? leave : come)] : [])
     ]
     land.current = end
@@ -310,8 +315,6 @@ export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace,
           aria-label="Conversation with the tutor"
           data-hidden={isCovered}
           data-inking={isInking}
-          data-replying={replying}
-          data-check={canCheck && !reply.draft.trim()}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -327,14 +330,14 @@ export function TutorCard({ canCheck, handle, box, reply, place: saved, onPlace,
                 <textarea
                   ref={box}
                   value={reply.draft}
-                  onChange={(event) => reply.change(event.target.value, event.target.dataset.pasted === 'true', (event.nativeEvent as InputEvent).inputType)}
+                  onChange={(event) => reply.change(event.target.value)}
                   onKeyDown={onKeyDown}
                   rows={1}
                   aria-label="Answer the tutor"
-                  placeholder="Reply"
+                  placeholder={canCheck ? 'Talk or send' : 'Talk or draw'}
                   autoComplete="off"
                 />
-                <SendButton canCheck={canCheck} reply={reply} isBusy={isBusy} onStop={onStop} />
+                <SendButton canSend={canSend} canCheck={canCheck} reply={reply} isBusy={isBusy} onStop={onStop} />
               </div>
             </div>
           </div>

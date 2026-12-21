@@ -1,4 +1,6 @@
 import { defineConfig } from '@playwright/test'
+// The first use after an install downloads Electron. Do it here, before several tests at once open a half-written copy.
+import 'electron'
 
 export default defineConfig({
   testDir: 'tests/e2e',

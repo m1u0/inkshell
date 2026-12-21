@@ -3,6 +3,7 @@
  * Stands in for `agy` so the tests need no account. It speaks just enough ACP to be given a turn,
  * circles the first thing the student wrote, draws a figure, and answers with what it was told.
  */
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const send = (body) => console.log(JSON.stringify({ jsonrpc: '2.0', ...body }))
@@ -10,6 +11,9 @@ const servers = new Map()
 const isClaude = !!process.env.FAKE_CLAUDE
 const resumed = new Set()
 let sessions = 0
+/** Claude Code keeps every conversation, until it is told to delete it. */
+const kept = '../conversations'
+if (isClaude) mkdirSync(kept, { recursive: true })
 
 // agy remembers registrations across session/close. The model uses the
 // prompt's name, so a renamed server never receives its calls.
@@ -113,7 +117,7 @@ $$v_C(t) = V_0 e^{-t/(RC)}$$` : 'Find the roots of $x^2+5x+6=0$.',
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, method, params } = JSON.parse(line)
   if (method === 'initialize') {
-    const agentCapabilities = { promptCapabilities: { image: true }, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} }, ...(isClaude && { auth: { status: {} } }) }
+    const agentCapabilities = { promptCapabilities: { image: true }, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {}, ...(isClaude && { list: {}, delete: {} }) }, ...(isClaude && { auth: { status: {} } }) }
     return send({ id, result: { protocolVersion: 1, agentCapabilities } })
   }
   if (method === 'auth/status') return send({ id, result: { state: 'authenticated' } })
@@ -124,7 +128,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     servers.set(sessionId, register(params.mcpServers[0], isClaude ? systemPrompt : systemPrompt.append))
     return send({ id, result: { sessionId, configOptions: [] } })
   }
+  if (method === 'session/list') return send({ id, result: { sessions: readdirSync(kept).map((sessionId) => ({ sessionId, cwd: params.cwd })) } })
+  if (method === 'session/delete') rmSync(`${kept}/${params.sessionId}`)
   if (method === 'session/prompt') {
+    if (isClaude) writeFileSync(`${kept}/${params.sessionId}`, '')
     await answer(params.sessionId, params.prompt)
     return send({ id, result: { stopReason: 'end_turn' } })
   }

@@ -89,7 +89,10 @@ export class Tutor {
     this.looking ??= this.look().finally(() => (this.looking = undefined))
     const provider = await this.settled()
     if (this.isOpen) this.onStatus(this.status)
-    else await this.clients[provider].check()
+    else {
+      await this.clients[provider].check()
+      void this.tidy(provider)
+    }
     return this.status
   }
 
@@ -106,6 +109,23 @@ export class Tutor {
   private async retire(provider: Provider) {
     await this.clients[provider].settled()
     if (provider !== this.provider) this.clients[provider].leave()
+  }
+
+  /** Has the provider delete what it still keeps of deleted notebooks. What fails is tried again the next time. */
+  private async forget(provider: Provider) {
+    const ids = this.store.abandoned(provider)
+    if (!ids.length || provider !== this.provider || this.clients[provider].status.state !== 'ready') return
+    try {
+      await this.clients[provider].forget(ids)
+      await this.store.forget(provider, ids)
+    } catch (error) {
+      console.error(error)
+    }
+  }
+
+  private async tidy(provider: Provider) {
+    await this.forget(provider)
+    await this.retire(provider)
   }
 
   async choose(provider: Provider) {
@@ -125,11 +145,15 @@ export class Tutor {
     try {
       return await this.clients[provider].run(turn)
     } finally {
-      void this.retire(provider)
+      void this.tidy(provider)
     }
   }
 
   async close() {
+    // Usually done in a moment. Quitting does not wait for more.
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([this.forget(this.provider), new Promise((resolve) => (timer = setTimeout(resolve, 2000)))])
+    clearTimeout(timer)
     await Promise.all(Object.values(this.clients).map((client) => client.close()))
   }
 }

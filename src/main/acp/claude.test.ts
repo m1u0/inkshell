@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TurnActivity } from './activity'
@@ -34,7 +34,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   const {method,id,params} = JSON.parse(line)
   log({ method, id: params?.sessionId, meta: params?._meta, set: params?.configId && [params.configId, params.value] })
   if (method==='initialize') return send({id,result:{protocolVersion:1,agentCapabilities:{
-    promptCapabilities:{image:true},mcpCapabilities:{http:true},sessionCapabilities:{resume:{},close:{}},auth:{status:{}}}}})
+    promptCapabilities:{image:true},mcpCapabilities:{http:true},sessionCapabilities:{resume:{},close:{},...(!fs.existsSync('../old')&&{list:{},delete:{}})},auth:{status:{}}}}})
   if (method==='auth/status') return send({id,result:{state:fs.existsSync('../signed-out')?'unauthenticated':'authenticated'}})
   if (method==='session/new' && fs.existsSync('../outdated')) return send({id,error:{code:-32603,message:'Internal error: The Claude Code that CLAUDE_CODE_EXECUTABLE names (/x) is too old: update it to 2.1.327.'}})
   if (method==='session/new') return send({id,result:{sessionId:'claude-'+ ++count,configOptions}})
@@ -43,6 +43,11 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
     if (params.value==='retired') return send({id,error:{code:-32602,message:'Invalid params'}})
     configOptions.find(o=>o.id===params.configId).currentValue = params.value==='claude-opus-5-6' ? 'opus' : params.value
     return send({id,result:{configOptions}})
+  }
+  if (method==='session/list') {
+    const all = JSON.parse(fs.existsSync('../stored') ? fs.readFileSync('../stored') : '[]').map(([sessionId, cwd]) => ({sessionId, cwd: cwd || process.cwd()}))
+    const at = Number(params.cursor ?? 0)
+    return send({id,result:{sessions:all.slice(at,at+2),nextCursor:at+2<all.length?String(at+2):null}})
   }
   if (method==='session/prompt') {
     const text = params.prompt[0].text
@@ -299,6 +304,40 @@ it('uses the tutor that is installed until the student picks one', async () => {
   await store.setSession(store.current, 'claude-1', 'claude')
   expect(store.lastSession('claude').id).toBe('claude-1')
   expect(store.lastSession('antigravity').id).toBeNull()
+})
+
+it('has Claude delete what is left of a deleted notebook, and nothing that is not Inkshell’s', async () => {
+  // The agent reports folders as they really are, and the temporary folder is behind a link.
+  const folder = await realpath(root)
+  const store = new Sessions(folder, (path) => rm(path, { recursive: true }))
+  await store.init()
+  const kept = store.current
+  await store.setSession(kept, 'kept', 'claude')
+  const gone = (await store.create()).id
+  await store.setSession(gone, 'replaced', 'claude')
+  await store.setSession(gone, 'mine-elsewhere', 'claude')
+  await store.setSession(gone, 'deleted', 'claude')
+  await store.remove(gone)
+  await store.emptyTrash()
+  await writeFile(join(root, 'stored'), JSON.stringify([['mine'], ['kept'], ['mine-elsewhere', '/Users/student/project'], ['replaced'], ['deleted']]))
+  const deleted = async () => (await calls()).filter(({ method }) => method === 'session/delete').map(({ id }) => id)
+
+  tutor = new Tutor(folder, server, store)
+  await tutor.check()
+  await vi.waitFor(() => expect(store.abandoned('claude')).toEqual([]), 5000)
+  expect(await deleted()).toEqual(['replaced', 'deleted'])
+  // Quitting is the last chance to do it now.
+  await store.remove(kept)
+  await store.emptyTrash()
+  await tutor.close()
+  expect(await deleted()).toEqual(['replaced', 'deleted', 'kept'])
+})
+
+it('leaves conversations alone when Claude is too old to delete them', async () => {
+  await writeFile(join(root, 'old'), '')
+  await client.check()
+  await client.forget(['any'])
+  expect((await calls()).some(({ method }) => /list|delete/.test(method ?? ''))).toBe(false)
 })
 
 it('leaves no process behind when the student switches during the first check', async () => {

@@ -115,9 +115,35 @@ export class Sessions {
 
   async emptyTrash() {
     for (const entry of await readdir(this.removed, { withFileTypes: true })) {
-      if (entry.isDirectory() && notebookIdSchema.safeParse(entry.name).success)
-        await this.trash(join(this.removed, entry.name)).catch(console.error)
+      if (!entry.isDirectory() || !notebookIdSchema.safeParse(entry.name).success) continue
+      const path = join(this.removed, entry.name)
+      try {
+        const meta = metaSchema.safeParse(await readJson(join(path, 'meta.json')).catch(() => null)).data
+        await this.trash(path)
+        if (meta) await this.abandon(meta)
+      } catch (error) {
+        console.error(error)
+      }
     }
+  }
+
+  /** Remembers a conversation that has lost its notebook. If that fails, a copy is left behind, and nothing worse. */
+  private async abandon({ acpSessionId: id, provider }: Meta) {
+    if (!id) return
+    const abandoned = [...(this.settings.value.abandoned ?? []), { provider, id }]
+    await this.settings.update({ abandoned }).catch(console.error)
+  }
+
+  /** What this provider may delete. Never a conversation that a notebook still has, whatever was remembered. */
+  abandoned(provider: Provider) {
+    const inUse = new Set([...this.books.values()].map((book) => book.acpSessionId))
+    return (this.settings.value.abandoned ?? []).filter((old) => old.provider === provider && !inUse.has(old.id)).map(({ id }) => id)
+  }
+
+  /** These are gone. */
+  async forget(provider: Provider, ids: string[]) {
+    const left = (this.settings.value.abandoned ?? []).filter((old) => old.provider !== provider || !ids.includes(old.id))
+    await this.settings.update({ abandoned: left.length ? left : undefined })
   }
 
   // Never replace a damaged document unless its exact original bytes have
@@ -334,7 +360,11 @@ export class Sessions {
   }
 
   setSession(id: string, acpSessionId: string, provider: Provider) {
-    return this.queue(() => this.commit({ ...this.get(id), acpSessionId, provider }, false))
+    return this.queue(async () => {
+      const before = this.get(id)
+      await this.commit({ ...before, acpSessionId, provider }, false)
+      if (before.acpSessionId !== acpSessionId) await this.abandon(before)
+    })
   }
 
   remove(id: string) {

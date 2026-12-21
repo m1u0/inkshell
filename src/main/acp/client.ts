@@ -21,6 +21,11 @@ export type Config = z.infer<typeof optionSchema>[]
 const readConfig = (value: unknown): Config =>
   z.array(z.unknown()).parse(value ?? []).flatMap((option) => optionSchema.safeParse(option).data ?? [])
 
+const listSchema = z.object({
+  sessions: z.array(z.object({ sessionId: z.string(), cwd: z.string() })),
+  nextCursor: z.string().nullish()
+})
+
 interface Preferences {
   mode: TutorMode
   model: string
@@ -118,6 +123,7 @@ export class AcpClient {
   private cwd = ''
   private closed = false
   private canResume = true
+  private canDelete = false
   onConfig = (_config: Config) => {}
   onStatus = (_status: TutorState) => {}
   status: TutorState = { state: 'checking' }
@@ -269,7 +275,9 @@ export class AcpClient {
       .object({
         promptCapabilities: z.object({ image: z.literal(true) }),
         mcpCapabilities: z.object({ http: z.literal(true) }),
-        sessionCapabilities: z.object({ resume: z.unknown().optional() }).optional(),
+        sessionCapabilities: z
+          .object({ resume: z.unknown().optional(), list: z.unknown().optional(), delete: z.unknown().optional() })
+          .optional(),
         loadSession: z.boolean().optional(),
         auth: z.object({ status: z.unknown().optional() }).optional()
       })
@@ -277,6 +285,7 @@ export class AcpClient {
     if (result.protocolVersion !== 1 || !caps.success)
       throw new Error(this.kind.command + ' requires ACP v1, image prompts and HTTP MCP')
     this.canResume = !!caps.data.sessionCapabilities?.resume || !caps.data.loadSession
+    this.canDelete = !!caps.data.sessionCapabilities?.list && !!caps.data.sessionCapabilities.delete
     // Some open a session signed out and only refuse the first message. Ask, so the card can say so now.
     if (caps.data.auth?.status && (await this.rpc('auth/status', {})).state === 'unauthenticated')
       throw new Error('Authentication required')
@@ -510,6 +519,23 @@ export class AcpClient {
     }
     if (session.settling) void session.settling.then(close)
     else close()
+  }
+
+  /**
+   * Has the agent delete its copies of these conversations, if it can. Only those it lists for Inkshell's own folder:
+   * the student's other work with the same agent is out of reach, even if an id here were wrong.
+   */
+  async forget(ids: string[]) {
+    if (!this.canDelete) return
+    const { cwd } = this
+    const ours = new Set<string>()
+    let cursor: string | null | undefined
+    do {
+      const page = listSchema.parse(await this.rpc('session/list', { cwd, ...(cursor && { cursor }) }))
+      for (const session of page.sessions) if (session.cwd === cwd) ours.add(session.sessionId)
+      cursor = page.nextCursor
+    } while (cursor)
+    for (const id of ids) if (ours.has(id)) await this.rpc('session/delete', { sessionId: id })
   }
 
   private async configure(session: Session, turn: Preferences) {

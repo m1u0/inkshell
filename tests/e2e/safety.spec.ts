@@ -1,5 +1,5 @@
-import { chmod, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, readdir, stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { expect, test } from './desk'
 
 /** The student's work survives whatever happens around it. */
@@ -155,6 +155,37 @@ test('words left in one notebook are still there after visiting another', async 
   await desk.openList()
   await desk.page.locator('.notebook-open').nth(1).click()
   await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('half a thought')
+})
+
+test('a deleted notebook can come back until the app quits, and then nothing of it stays', async ({ desk }) => {
+  await desk.launch('/nowhere/agy', resolve('tests/e2e/fake-claude.mjs'))
+  // The tests must not fill the real Trash.
+  await desk.app.evaluate(({ shell }, root) => {
+    const { mkdirSync, renameSync } = process.getBuiltinModule('node:fs')
+    mkdirSync(root + '/trash')
+    shell.trashItem = async (path) => renameSync(path, root + '/trash/' + path.split('/').at(-1))
+  }, desk.data)
+  const kept = (folder: string) => readdir(join(desk.data, folder))
+  await desk.draw([600, 300], [700, 305])
+  await desk.say('Is this right?')
+  await expect(desk.page.locator('.message')).toContainText('What is', { timeout: 10_000 })
+  const [id] = await kept('sessions')
+
+  await desk.openList()
+  await desk.page.getByRole('button', { name: 'Delete' }).click()
+  await expect.poll(() => kept('removed')).toEqual([id])
+  await desk.page.locator('.notebook-deleted').getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => kept('removed')).toEqual([])
+  await expect(desk.page.locator('.message')).toContainText('What is')
+  expect(await kept('conversations')).toEqual(['fake-1'])
+
+  await desk.page.getByRole('button', { name: 'Delete' }).click()
+  await expect.poll(() => kept('removed')).toEqual([id])
+  await desk.app.close()
+  expect(await kept('trash')).toEqual([id])
+  expect(await kept('removed')).toEqual([])
+  expect(await kept('sessions')).not.toContain(id)
+  expect(await kept('conversations')).toEqual([])
 })
 
 test('strokes drawn while the next notebook opens are kept', async ({ desk }) => {

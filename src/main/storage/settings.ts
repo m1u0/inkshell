@@ -64,6 +64,8 @@ const schema = z.object({
   provider: providerSchema.optional().catch(undefined),
   antigravity: choiceSchema,
   claude: choiceSchema,
+  /** Conversations no notebook has any more, until their provider has deleted its copy. */
+  abandoned: z.array(z.object({ provider: providerSchema, id: z.string() })).optional().catch(undefined),
   bounds: z
     .object({ x: z.int(), y: z.int(), width: z.int().positive(), height: z.int().positive() })
     .optional()

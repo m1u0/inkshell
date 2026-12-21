@@ -274,6 +274,7 @@ Verified protocol capabilities used in v1:
 - **Command:** The student's own `claude`, 2.1.327 or later. `claude-agent-acp`, the ACP adapter other editors use, is built into Inkshell (`acp/claude-adapter.ts`) and runs with Electron's Node.js, so there is nothing else to install. Sign in runs `claude auth login`.
 - **Isolation:** `_meta` replaces the system prompt, limits built-in tools to `WebSearch` and `WebFetch` (Claude's search mostly returns links, where Antigravity's returns contents), preapproves only the session's canvas server, and loads none of the student's settings, skills, agents, hooks, plugins or memory. Each message costs one model request. Every permission request is refused. `@file` mentions in the student's words stay plain words. `ANTHROPIC_API_KEY` is dropped so that the signed-in account is used.
 - **Sessions:** Each costs a process, so only the notebook in use keeps one open. Others resume when next used. The canvas server has the same name in all of them, so instructions, tools and earlier messages can come from the model’s prompt cache. A saved session belongs to the provider that made it; the other starts a new one from the local transcript.
+- **Its own copies:** Claude Code keeps every conversation, with its pictures, among the student's own (`~/.claude/projects`). When a notebook goes to the Trash or gets a new conversation, Inkshell has Claude delete the old one (`session/delete`): at once if it is running, otherwise the next time it is used. Only a conversation that Inkshell saved, that no notebook has, and that Claude lists for `agent-cwd` is ever deleted. `agy` 1.6 cannot delete one, so its copies stay in `tutor-profile`.
 
 **For both:**
 - **Provider:** Inkshell looks in the usual folders and then on the login shell's `PATH`. If one is installed it is used. If both are, the card asks, and nothing starts until the student picks. If neither is, the card gives the install command for each. `Tutor → Provider` changes the choice.
@@ -324,7 +325,7 @@ No database or native binaries needed in v1. Each notebook is a clean, inspectab
 
 ```text
 ~/Library/Application Support/Inkshell/
-├── settings.json                      # Theme, cursor, card place, last notebook, mode, provider, models and thinking levels, window bounds
+├── settings.json                      # Theme, cursor, card place, last notebook, mode, provider, models and thinking levels, window bounds, conversations still to delete
 ├── agent-cwd/                         # Empty isolated working directory for the tutor
 ├── tutor-profile/                     # The tutor's private `agy` profile and conversations
 ├── removed/                           # Deleted notebooks, kept for undo, moved to the Trash on quit
@@ -340,7 +341,7 @@ Notebooks are titled from the student's first words until renamed.
 
 ### Persistence Guarantees
 
-- **Atomic writes:** Every save writes and syncs a temporary file, then renames it, so a crash or power loss can never corrupt a notebook. A damaged file is recovered, and a copy of the original is kept.
+- **Atomic writes:** Every save writes and syncs a temporary file, then renames it, so a crash or power loss can never corrupt a notebook. A damaged file is recovered, and a copy of the original is kept. What a crash leaves of an unfinished write is removed at the next launch.
 - **Debounced auto-save:** Board edits save after `1.5s` (never during an active stroke); the student's message is written on send and the tutor's when it ends, as far as it got if stopped; closing or quitting waits for everything to be saved, or for the student to give it up.
 - **Zero lock-in:** `scene.excalidraw` is a genuine standard Excalidraw file—`File → Export Drawing…` and `File → Export Image…` work out of the box.
 

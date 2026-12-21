@@ -97,10 +97,11 @@ async function start() {
       // No further input can be saved while the agent and workers exit.
       win?.destroy()
       try {
+        // While the tutor still runs, so that it can delete those conversations too.
+        await store.emptyTrash().catch(console.error)
         await bridge.close()
         server.close()
         math.close()
-        await store.emptyTrash()
       } finally {
         finished = true
         app.quit()

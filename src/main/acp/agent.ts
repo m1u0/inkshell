@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import type { Provider } from '../../shared/types'
 import { DEFAULTS } from '../storage/settings'
-import { prepareProfile } from './permissions'
+import { prepareProfile, sweepProfile } from './permissions'
 
 /** How to run a tutor. Each speaks ACP on stdio; this is all that differs between them. */
 export interface AgentKind {
@@ -17,6 +17,8 @@ export interface AgentKind {
   adapter?: string
   /** Creates what it needs on disk. */
   prepare(root: string): Promise<{ cwd: string; serve: string[]; login: string[] }>
+  /** Removes its copies of conversations that no notebook has, if they are Inkshell's to remove. It must not be running. */
+  sweep?(root: string, inUse: Set<string>): Promise<void>
   env?: NodeJS.ProcessEnv
   /** Sent with every new or resumed session. */
   meta(systemPrompt: string, server: string): Record<string, unknown>
@@ -48,6 +50,7 @@ export const antigravity: AgentKind = {
       login: ['acp', '--login', '--gemini-dir=' + profile]
     }
   },
+  sweep: sweepProfile,
   meta: (systemPrompt) => ({ antigravity: { systemPrompt: { append: systemPrompt } } }),
   thinking: 'thought_level'
 }

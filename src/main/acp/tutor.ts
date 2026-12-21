@@ -1,7 +1,7 @@
 import type { Provider, TutorState, TutorStatus } from '../../shared/types'
 import type { CanvasServer } from '../mcp/server'
 import type { Sessions } from '../storage/sessions'
-import { antigravity, claude, findCommand } from './agent'
+import { antigravity, claude, findCommand, type AgentKind } from './agent'
 import { AcpClient, type Config, type Turn } from './client'
 
 const kinds = { antigravity, claude }
@@ -20,13 +20,15 @@ export class Tutor {
   /** What the student has to pick from, if there is not just one. */
   private choice?: Extract<TutorStatus, { state: 'choose' }>
   private isUsed = false
+  /** No window is open. */
+  private isAway = false
   private looking?: Promise<void>
   onStatus = (_status: TutorStatus) => {}
   /** The provider or what it offers has changed. */
   onConfig = () => {}
 
   constructor(
-    root: string,
+    private root: string,
     server: CanvasServer,
     private store: Sessions
   ) {
@@ -85,6 +87,12 @@ export class Tutor {
     this.onStatus(this.status)
   }
 
+  /** Without a window nothing needs the tutor, once it has finished its reply. Its processes are large. */
+  async pause() {
+    this.isAway = true
+    await this.retire(this.provider)
+  }
+
   async check() {
     this.looking ??= this.look().finally(() => (this.looking = undefined))
     const provider = await this.settled()
@@ -96,7 +104,9 @@ export class Tutor {
     return this.status
   }
 
+  /** A notebook was opened. */
   async warm() {
+    this.isAway = false
     const provider = await this.settled()
     if (!this.isOpen) await this.clients[provider].warm()
   }
@@ -109,6 +119,7 @@ export class Tutor {
   private async retire(provider: Provider) {
     await this.clients[provider].settled()
     if (provider !== this.provider) this.clients[provider].leave()
+    else if (this.isAway) this.clients[provider].rest()
   }
 
   /** Has the provider delete what it still keeps of deleted notebooks. What fails is tried again the next time. */
@@ -155,5 +166,6 @@ export class Tutor {
     await Promise.race([this.forget(this.provider), new Promise((resolve) => (timer = setTimeout(resolve, 2000)))])
     clearTimeout(timer)
     await Promise.all(Object.values(this.clients).map((client) => client.close()))
+    for (const kind of Object.values<AgentKind>(kinds)) await kind.sweep?.(this.root, this.store.inUse).catch(console.error)
   }
 }

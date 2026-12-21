@@ -23,6 +23,8 @@ Inkshell is for learning that benefits from visual back-and-forth, which text ch
 
 Switch between them, or change the model, in the **Tutor** menu. A pen tablet and a dictation tool are optional.
 
+**To uninstall,** also delete `~/Library/Application Support/Inkshell`, which holds your notebooks.
+
 ## Development
 
 Requires macOS and Node.js.

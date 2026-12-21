@@ -117,9 +117,15 @@ export class Sessions {
     for (const entry of await readdir(this.removed, { withFileTypes: true })) {
       if (!entry.isDirectory() || !notebookIdSchema.safeParse(entry.name).success) continue
       const path = join(this.removed, entry.name)
+      const home = this.path(entry.name, '')
       try {
         const meta = metaSchema.safeParse(await readJson(join(path, 'meta.json')).catch(() => null)).data
-        await this.trash(path)
+        // The Finder's Put Back returns it to where it was last, and the next launch finds it only here.
+        await rename(path, home)
+        await this.trash(home).catch(async (error) => {
+          await rename(home, path)
+          throw error
+        })
         if (meta) await this.abandon(meta)
       } catch (error) {
         console.error(error)
@@ -127,16 +133,24 @@ export class Sessions {
     }
   }
 
-  /** Remembers a conversation that has lost its notebook. If that fails, a copy is left behind, and nothing worse. */
+  /** The conversations that notebooks have. */
+  get inUse() {
+    return new Set([...this.books.values()].flatMap((book) => book.acpSessionId ?? []))
+  }
+
+  /**
+   * Remembers a conversation that has lost its notebook. If that fails, a copy is left behind, and nothing worse.
+   * Only for Claude, which keeps its copies among the student's own. Antigravity's are in Inkshell's folder.
+   */
   private async abandon({ acpSessionId: id, provider }: Meta) {
-    if (!id) return
+    if (!id || provider !== 'claude') return
     const abandoned = [...(this.settings.value.abandoned ?? []), { provider, id }]
     await this.settings.update({ abandoned }).catch(console.error)
   }
 
   /** What this provider may delete. Never a conversation that a notebook still has, whatever was remembered. */
   abandoned(provider: Provider) {
-    const inUse = new Set([...this.books.values()].map((book) => book.acpSessionId))
+    const { inUse } = this
     return (this.settings.value.abandoned ?? []).filter((old) => old.provider === provider && !inUse.has(old.id)).map(({ id }) => id)
   }
 

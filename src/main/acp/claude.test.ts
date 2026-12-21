@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TurnActivity } from './activity'
@@ -331,6 +332,39 @@ it('has Claude delete what is left of a deleted notebook, and nothing that is no
   await store.emptyTrash()
   await tutor.close()
   expect(await deleted()).toEqual(['replaced', 'deleted', 'kept'])
+})
+
+it('removes Antigravity’s copy of a deleted notebook on quit, whichever tutor is in use', async () => {
+  const store = new Sessions(root, (path) => rm(path, { recursive: true }))
+  await store.init()
+  await store.settings.update({ provider: 'claude' })
+  const conversations = join(root, 'tutor-profile', 'antigravity-cli', 'conversations')
+  await mkdir(conversations, { recursive: true })
+  const [deleted, kept] = [randomUUID(), randomUUID()]
+  for (const id of [deleted, kept]) await writeFile(join(conversations, id + '.db'), '')
+  const book = store.current
+  await store.setSession(book, deleted, 'antigravity')
+  await store.setSession((await store.create()).id, kept, 'antigravity')
+  tutor = new Tutor(root, server, store)
+  await store.remove(book)
+  await store.emptyTrash()
+  await tutor.close()
+  expect(await readdir(conversations)).toEqual([kept + '.db'])
+})
+
+it('ends its process while no window is open, after the reply', async () => {
+  const store = new Sessions(root, async () => {})
+  await store.init()
+  await store.settings.update({ provider: 'claude' })
+  tutor = new Tutor(root, server, store)
+  await tutor.check()
+  const { claude: left } = (tutor as unknown as { clients: { claude: { child?: unknown } } }).clients
+  const reply = tutor.run('claude', { ...turn('hi', store.current), persist: async () => void tutor!.pause() })
+  expect((await reply).text).toBe('Why?')
+  await vi.waitFor(() => expect(left.child).toBeUndefined(), 5000)
+  await tutor.warm()
+  expect(left.child).toBeDefined()
+  expect(tutor.status).toEqual({ state: 'ready', provider: 'claude' })
 })
 
 it('leaves conversations alone when Claude is too old to delete them', async () => {

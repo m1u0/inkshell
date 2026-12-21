@@ -115,7 +115,8 @@ it('restores a removed book and trashes leftovers after a restart', async () => 
   await store.remove(id)
   expect(trash).not.toHaveBeenCalled()
   await new Sessions(root, trash).init()
-  expect(trash).toHaveBeenCalledWith(join(root, 'removed', id))
+  // From where the Finder can put it back.
+  expect(trash).toHaveBeenCalledWith(path(''))
 })
 it('gives up a conversation only once its notebook is in the Trash or has another', async () => {
   await store.setSession(id, 'first', 'claude')
@@ -130,18 +131,18 @@ it('gives up a conversation only once its notebook is in the Trash or has anothe
   await store.remove(id)
   trash.mockRejectedValueOnce(new Error('no Trash here'))
   await store.emptyTrash()
+  expect(await readdir(join(root, 'removed'))).toEqual([id])
   expect(store.abandoned('claude')).toEqual(['first'])
+  trash.mockImplementationOnce((path) => rm(path, { recursive: true }))
   await store.emptyTrash()
-  store = new Sessions(root, async () => {})
+  store = new Sessions(root, (path) => rm(path, { recursive: true }))
   await store.init()
   expect(store.abandoned('claude')).toEqual(expect.arrayContaining(['first', 'last']))
-  expect(store.abandoned('antigravity')).toEqual(['other'])
-  await store.forget('claude', store.abandoned('claude'))
-  expect(store.abandoned('claude')).toEqual([])
-  expect(store.abandoned('antigravity')).toEqual(['other'])
   // Put back by hand, or copied: a notebook has it again.
-  await store.setSession(store.current, 'other', 'antigravity')
-  expect(store.abandoned('antigravity')).toEqual([])
+  await store.setSession(store.current, 'last', 'claude')
+  expect(store.abandoned('claude')).toEqual(['first'])
+  await store.forget('claude', ['first'])
+  expect(store.abandoned('claude')).toEqual([])
 })
 it('rejects escapes and unknown ids without creating paths', async () => {
   for (const invalid of ['../settings.json', '/tmp', id + '/..', randomUUID()]) {

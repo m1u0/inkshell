@@ -157,6 +157,8 @@ async function start() {
     })
     win.on('closed', () => {
       window = undefined
+      // On quit it still has conversations to delete, and then ends anyway.
+      if (!quitting) void tutor.pause()
     })
     void (devUrl ? win.loadURL(devUrl) : win.loadFile(join(output, 'renderer/index.html'))).catch(
       console.error

@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { atomicWrite } from '../storage/settings'
@@ -99,4 +99,30 @@ tools: [search_web]
     )
   ])
   return { cwd, profile }
+}
+
+const ownerOf = (file: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=\.|$)/.exec(file)?.[0]
+
+/**
+ * agy cannot delete a conversation, but it keeps each in files of its own, in this private profile.
+ * Removes those that no notebook has. agy must not be running.
+ */
+export async function sweepProfile(root: string, inUse: Set<string>) {
+  const cli = join(root, 'tutor-profile', 'antigravity-cli')
+  const remove = (path: string) => rm(join(cli, path), { recursive: true, force: true })
+  const old = await Promise.all(
+    // The messages, the same with the student's pictures, and when each was last read.
+    ['conversations', 'brain', 'annotations'].map(async (dir) =>
+      (await readdir(join(cli, dir)).catch(() => []))
+        .filter((file) => {
+          const id = ownerOf(file)
+          return id && !inUse.has(id)
+        })
+        .map((file) => join(dir, file))
+    )
+  )
+  const index = 'conversation_summaries.db'
+  // The index holds their titles. agy makes a new one from what is left. It never removes its logs.
+  const titles = old.flat().length ? [index, index + '-wal', index + '-shm'] : []
+  await complete([...old.flat(), ...titles, 'log'].map(remove))
 }

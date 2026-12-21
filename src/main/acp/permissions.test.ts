@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { decidePermission } from './permissions'
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { decidePermission, sweepProfile } from './permissions'
 
 const server = 'inkshell-canvas-2'
 const args = { ServerName: server, ToolName: 'canvas_highlight' }
@@ -35,5 +39,43 @@ it('allows canvas_place and retires old placement names', () => {
     const call = { ...toolCall, args: input, rawInput: input }
     expect(decidePermission({ toolCall: call, options }, server).outcome.optionId)
       .toBe(name === 'canvas_place' ? 'allow_once' : 'reject_once')
+  }
+})
+
+it('removes what agy keeps of conversations that no notebook has, and nothing else', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'inkshell-'))
+  const cli = join(root, 'tutor-profile', 'antigravity-cli')
+  const files = async () =>
+    (await readdir(root, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name).slice(root.length + 1))
+      .sort()
+  const [kept, gone] = [randomUUID(), randomUUID()]
+  const copies = (id: string) => [
+    `conversations/${id}.db`,
+    `conversations/${id}.db-wal`,
+    `annotations/${id}.pbtxt`,
+    `brain/${id}/.user_uploaded/board.png`
+  ]
+  const others = ['settings.json', 'conversations/notes.txt', 'brain/' + gone + 'x/file', 'mcp/' + gone]
+  const index = 'conversation_summaries.db'
+  const write = async (paths: string[]) => {
+    for (const path of paths) {
+      await mkdir(dirname(join(cli, path)), { recursive: true })
+      await writeFile(join(cli, path), '')
+    }
+  }
+  try {
+    // Before agy was ever used there is nothing.
+    await sweepProfile(root, new Set())
+    await write([...copies(kept), ...others, index, 'log/one.log'])
+    const left = (paths: string[]) => paths.map((path) => join('tutor-profile', 'antigravity-cli', path)).sort()
+    await sweepProfile(root, new Set([kept]))
+    expect(await files()).toEqual(left([...copies(kept), ...others, index]))
+    await write([...copies(gone), index + '-wal'])
+    await sweepProfile(root, new Set([kept]))
+    expect(await files()).toEqual(left([...copies(kept), ...others]))
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })

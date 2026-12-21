@@ -157,6 +157,20 @@ it('finds a command that only the login shell knows about', async () => {
   expect(envOf(kind, join(root, kind.command)).PATH.split(':')[0]).toBe(root)
 })
 
+it('does not keep the app from quitting while the login shell takes its time', async () => {
+  const shell = join(root, 'shell')
+  await writeFile(shell, '#!/bin/sh\nsleep 30\n', { mode: 0o755 })
+  vi.stubEnv('SHELL', shell)
+  vi.stubEnv('INKSHELL_CLAUDE_PATH', undefined)
+  // It has not asked before.
+  vi.resetModules()
+  const agent = await import('./agent')
+  const looking = agent.findCommand({ ...claude, command: 'nowhere' })
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  agent.stopAsking()
+  expect(await looking).toBeUndefined()
+}, 2000)
+
 it('notices before the first message that nobody is signed in, and signs in from the card', async () => {
   await writeFile(join(root, 'signed-out'), '')
   expect(await client.check()).toEqual({ state: 'signed-out' })
@@ -209,7 +223,7 @@ it('ends the session of a notebook that finished its reply after another was ope
   // The one in use keeps its session.
   open = 'one'
   await client.run(turn('hi', 'two', 'claude-2'))
-  expect((await sessionCalls()).slice(4)).toEqual([['prompt', 'claude-2'], ['close', 'claude-2']])
+  await vi.waitFor(async () => expect((await sessionCalls()).slice(4)).toEqual([['prompt', 'claude-2'], ['close', 'claude-2']]))
 })
 
 it('reopens the conversation after its session breaks', async () => {
@@ -362,9 +376,30 @@ it('ends its process while no window is open, after the reply', async () => {
   const reply = tutor.run('claude', { ...turn('hi', store.current), persist: async () => void tutor!.pause() })
   expect((await reply).text).toBe('Why?')
   await vi.waitFor(() => expect(left.child).toBeUndefined(), 5000)
+  // The menu can still be used.
   await tutor.warm()
+  expect(left.child).toBeUndefined()
+  // Closed again before it is ready.
+  const opening = tutor.open()
+  await vi.waitFor(() => expect(left.child).toBeDefined(), 5000)
+  await tutor.pause()
+  await opening
+  await vi.waitFor(() => expect(left.child).toBeUndefined(), 5000)
+  // Signing in ends in the browser.
+  await tutor.signIn()
+  await vi.waitFor(() => expect(tutor!.status.state).toBe('ready'), 5000)
+  await vi.waitFor(() => expect(left.child).toBeUndefined(), 5000)
+  await tutor.open()
   expect(left.child).toBeDefined()
-  expect(tutor.status).toEqual({ state: 'ready', provider: 'claude' })
+})
+
+it('closes an old conversation that is still open before deleting it', async () => {
+  await client.run(turn('hi'))
+  await writeFile(join(root, 'stored'), JSON.stringify([['claude-1', join(root, 'agent-cwd')]]))
+  await client.forget(['claude-1'])
+  expect((await calls()).slice(-3).map(({ method, id }) => [method, id])).toEqual([
+    ['session/list', undefined], ['session/close', 'claude-1'], ['session/delete', 'claude-1']
+  ])
 })
 
 it('leaves conversations alone when Claude is too old to delete them', async () => {

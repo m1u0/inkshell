@@ -32,7 +32,7 @@ const store = {
   open: vi.fn(async (id: string) => ({ id })),
   save: vi.fn()
 }
-const client = { warm: vi.fn(), close: vi.fn() }
+const client = { open: vi.fn(), close: vi.fn() }
 let bridge: Bridge
 const invoke = (name: string, value: unknown) =>
   electron.ipcMain.handle.mock.calls.find(([channel]) => channel === name)![1](sender, value)

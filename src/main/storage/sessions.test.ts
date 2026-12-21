@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as settings from './settings'
@@ -132,7 +132,6 @@ it('gives up a conversation only once its notebook is in the Trash or has anothe
   trash.mockRejectedValueOnce(new Error('no Trash here'))
   await store.emptyTrash()
   expect(await readdir(join(root, 'removed'))).toEqual([id])
-  expect(store.abandoned('claude')).toEqual(['first'])
   trash.mockImplementationOnce((path) => rm(path, { recursive: true }))
   await store.emptyTrash()
   store = new Sessions(root, (path) => rm(path, { recursive: true }))
@@ -143,6 +142,20 @@ it('gives up a conversation only once its notebook is in the Trash or has anothe
   expect(store.abandoned('claude')).toEqual(['first'])
   await store.forget('claude', ['first'])
   expect(store.abandoned('claude')).toEqual([])
+})
+it('gives up nothing while a notebook cannot be read', async () => {
+  await store.setSession(id, 'first', 'claude')
+  await store.setSession(id, 'last', 'claude')
+  await chmod(path('meta.json'), 0)
+  store = new Sessions(root, trash)
+  await store.init()
+  expect(store.inUse).toBeUndefined()
+  expect(store.abandoned('claude')).toEqual([])
+  await chmod(path('meta.json'), 0o600)
+  store = new Sessions(root, trash)
+  await store.init()
+  expect(store.inUse).toEqual(new Set(['last']))
+  expect(store.abandoned('claude')).toEqual(['first'])
 })
 it('rejects escapes and unknown ids without creating paths', async () => {
   for (const invalid of ['../settings.json', '/tmp', id + '/..', randomUUID()]) {

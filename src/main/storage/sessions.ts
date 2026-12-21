@@ -80,6 +80,8 @@ export class Sessions {
   private readonly recoverable = new Set<string>()
   private tail = Promise.resolve()
   private inspected = new Set<string>()
+  /** A notebook could not be read, so it is not among the books. */
+  private isPartial = false
   private unsaved = new Map<string, unknown>()
   onRecovered = (_path: string) => {}
   onChanged = (_list: NotebookSummary[]) => {}
@@ -120,37 +122,41 @@ export class Sessions {
       const home = this.path(entry.name, '')
       try {
         const meta = metaSchema.safeParse(await readJson(join(path, 'meta.json')).catch(() => null)).data
+        if (meta) await this.abandon(meta)
         // The Finder's Put Back returns it to where it was last, and the next launch finds it only here.
         await rename(path, home)
         await this.trash(home).catch(async (error) => {
           await rename(home, path)
           throw error
         })
-        if (meta) await this.abandon(meta)
       } catch (error) {
         console.error(error)
       }
     }
   }
 
-  /** The conversations that notebooks have. */
+  /** The conversations that notebooks have. Not known if one of them could not be read. */
   get inUse() {
+    if (this.isPartial) return
     return new Set([...this.books.values()].flatMap((book) => book.acpSessionId ?? []))
   }
 
   /**
-   * Remembers a conversation that has lost its notebook. If that fails, a copy is left behind, and nothing worse.
+   * Remembers a conversation that is about to lose its notebook: a crash in between must not leave it behind.
    * Only for Claude, which keeps its copies among the student's own. Antigravity's are in Inkshell's folder.
    */
   private async abandon({ acpSessionId: id, provider }: Meta) {
     if (!id || provider !== 'claude') return
-    const abandoned = [...(this.settings.value.abandoned ?? []), { provider, id }]
+    const before = this.settings.value.abandoned ?? []
+    if (before.some((old) => old.id === id)) return
+    const abandoned = [...before, { provider, id }]
     await this.settings.update({ abandoned }).catch(console.error)
   }
 
   /** What this provider may delete. Never a conversation that a notebook still has, whatever was remembered. */
   abandoned(provider: Provider) {
     const { inUse } = this
+    if (!inUse) return []
     return (this.settings.value.abandoned ?? []).filter((old) => old.provider === provider && !inUse.has(old.id)).map(({ id }) => id)
   }
 
@@ -210,6 +216,7 @@ export class Sessions {
         this.books.set(entry.name, await this.readMeta(entry.name))
         await clearUnfinished(this.path(entry.name, ''), notebookFiles)
       } catch (error) {
+        this.isPartial = true
         console.error(error)
       }
     }
@@ -376,8 +383,8 @@ export class Sessions {
   setSession(id: string, acpSessionId: string, provider: Provider) {
     return this.queue(async () => {
       const before = this.get(id)
-      await this.commit({ ...before, acpSessionId, provider }, false)
       if (before.acpSessionId !== acpSessionId) await this.abandon(before)
+      await this.commit({ ...before, acpSessionId, provider }, false)
     })
   }
 

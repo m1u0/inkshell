@@ -90,7 +90,7 @@ export function installIpc(store: Sessions, tutor: Tutor) {
   }
   const opened = (book: Awaited<ReturnType<Sessions['open']>>) => {
     for (const entry of pending.values()) if (entry.notebookId !== book.id) entry.finish(unavailable)
-    void tutor.warm()
+    void tutor.open()
     return turns.withActive(book)
   }
   handle('settingsGet', () => settingsSchema.parse(store.settings.value))

@@ -1,7 +1,7 @@
 import type { Provider, TutorState, TutorStatus } from '../../shared/types'
 import type { CanvasServer } from '../mcp/server'
 import type { Sessions } from '../storage/sessions'
-import { antigravity, claude, findCommand, type AgentKind } from './agent'
+import { antigravity, claude, findCommand, stopAsking, type AgentKind } from './agent'
 import { AcpClient, type Config, type Turn } from './client'
 
 const kinds = { antigravity, claude }
@@ -37,6 +37,7 @@ export class Tutor {
       made.onStatus = () => {
         if (provider === this.provider) this.onStatus(this.status)
       }
+      made.onSignedIn = () => void this.check()
       made.onConfig = (config) => {
         this.configs[provider] = config
         this.onConfig()
@@ -105,10 +106,19 @@ export class Tutor {
   }
 
   /** A notebook was opened. */
-  async warm() {
+  async open() {
     this.isAway = false
+    await this.warm()
+  }
+
+  /** The student will probably say something next. */
+  async warm() {
+    if (this.isAway) return
     const provider = await this.settled()
-    if (!this.isOpen) await this.clients[provider].warm()
+    if (this.isOpen) return
+    await this.clients[provider].warm()
+    // The window may have closed meanwhile, or the tutor changed.
+    await this.retire(provider)
   }
 
   signIn() {
@@ -161,11 +171,13 @@ export class Tutor {
   }
 
   async close() {
+    stopAsking()
     // Usually done in a moment. Quitting does not wait for more.
     let timer: NodeJS.Timeout | undefined
     await Promise.race([this.forget(this.provider), new Promise((resolve) => (timer = setTimeout(resolve, 2000)))])
     clearTimeout(timer)
     await Promise.all(Object.values(this.clients).map((client) => client.close()))
-    for (const kind of Object.values<AgentKind>(kinds)) await kind.sweep?.(this.root, this.store.inUse).catch(console.error)
+    const { inUse } = this.store
+    for (const kind of Object.values<AgentKind>(kinds)) if (inUse) await kind.sweep?.(this.root, inUse).catch(console.error)
   }
 }

@@ -126,6 +126,7 @@ export class AcpClient {
   private canDelete = false
   onConfig = (_config: Config) => {}
   onStatus = (_status: TutorState) => {}
+  onSignedIn = () => void this.check()
   status: TutorState = { state: 'checking' }
 
   constructor(
@@ -221,7 +222,7 @@ export class AcpClient {
       child.once('close', () => {
         if (this.login !== child) return
         this.login = undefined
-        if (!this.closed) void this.check()
+        if (!this.closed) this.onSignedIn()
       })
     } catch (error) {
       this.setStatus({ state: 'broken', detail: tutorError(error).detail })
@@ -535,7 +536,12 @@ export class AcpClient {
       for (const session of page.sessions) if (session.cwd === cwd) ours.add(session.sessionId)
       cursor = page.nextCursor
     } while (cursor)
-    for (const id of ids) if (ours.has(id)) await this.rpc('session/delete', { sessionId: id })
+    for (const id of ids) {
+      if (!ours.has(id)) continue
+      // A notebook that has a new conversation may still hold the old one open.
+      for (const [key, session] of this.sessions) if (session.id === id) await this.closeSession(key, session)
+      await this.rpc('session/delete', { sessionId: id })
+    }
   }
 
   private async configure(session: Session, turn: Preferences) {

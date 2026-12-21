@@ -127,6 +127,8 @@ const directories = new Set(
 /** An app opened from the Finder is not told where nvm and the like keep their commands. The student's shell knows. */
 let asked: Promise<void> | undefined
 let askedAt = 0
+/** Gives up on the shell. Quitting does not wait for it. */
+export let stopAsking = () => {}
 function askShell() {
   // Both tutors want the answer, but a while later Node.js may have been installed.
   if (asked && Date.now() - askedAt < 10_000) return asked
@@ -139,10 +141,11 @@ function askShell() {
     let output = ''
     const done = () => {
       clearTimeout(timer)
+      stopAsking = () => {}
       for (const path of output.split('\n').at(-1)!.split(delimiter)) if (path.startsWith('/')) directories.add(path)
       resolve()
     }
-    const timer = setTimeout(() => {
+    stopAsking = () => {
       // With all it started, which could otherwise hold its output open for good.
       try {
         process.kill(-shell.pid!, 'SIGKILL')
@@ -150,7 +153,8 @@ function askShell() {
         /* What still runs has left the group. */
       }
       done()
-    }, 5000)
+    }
+    const timer = setTimeout(stopAsking, 5000)
     shell.stdout.on('data', (data) => (output += data))
     shell.once('error', done)
     shell.once('close', done)

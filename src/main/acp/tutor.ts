@@ -82,7 +82,7 @@ export class Tutor {
   /** Ends the process of a tutor that is no longer in use, once it is done. */
   private async retire(provider: Provider) {
     await this.clients[provider].settled()
-    if (provider !== this.provider) this.clients[provider].rest()
+    if (provider !== this.provider) this.clients[provider].leave()
   }
 
   async choose(provider: Provider) {

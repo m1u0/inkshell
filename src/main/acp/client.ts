@@ -169,10 +169,17 @@ export class AcpClient {
     if (!this.pending.size && ![...this.sessions.values()].some((session) => session.turn)) this.disconnect()
   }
 
+  /** The student uses another tutor now. A sign-in still open would wait for the browser for good, or start this one again. */
+  leave() {
+    this.stop(this.login)
+    this.login = undefined
+    this.rest()
+  }
+
   /** Resolves when what was under way is done, also a turn that was stopped but not yet acknowledged. */
   async settled() {
     const turns = [...this.sessions.values()].map((session) => session.settling)
-    await Promise.allSettled([this.starting, this.checking, ...this.preparing.values(), ...turns])
+    await Promise.allSettled([this.signingIn, this.starting, this.checking, ...this.preparing.values(), ...turns])
   }
 
   private async find() {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -239,4 +240,21 @@ it('leaves no process behind when the student switches during the first check', 
   await vi.waitFor(() => expect(left.child).toBeDefined(), 5000)
   await Promise.all([tutor.choose('antigravity'), checking])
   await vi.waitFor(() => expect(left.child).toBeUndefined(), 5000)
+})
+
+it('ends a sign-in that is still open when the student switches', async () => {
+  await writeFile(join(root, 'signed-out'), '')
+  await writeFile(join(root, 'abandoned'), '')
+  const store = new Sessions(root, async () => {})
+  await store.init()
+  await store.settings.update({ provider: 'claude' })
+  tutor = new Tutor(root, server, store)
+  await tutor.signIn()
+  const { claude: left } = (tutor as unknown as { clients: { claude: { login?: ChildProcess } } }).clients
+  const login = left.login!
+  await vi.waitFor(async () => expect((await calls()).filter(({ login }) => login)).toHaveLength(1), 5000)
+  await tutor.choose('antigravity')
+  await vi.waitFor(() => expect(login.signalCode).toBe('SIGTERM'), 5000)
+  // Its end does not start the tutor that is no longer in use.
+  expect(await calls()).toHaveLength(1)
 })

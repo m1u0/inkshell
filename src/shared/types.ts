@@ -81,14 +81,17 @@ export type Provider = z.infer<typeof s.providerSchema>
 export type TutorState =
   | { state: 'checking' }
   | { state: 'ready' }
-  /** Its command is not installed. */
-  | { state: 'missing' }
-  /** Installed, but too old or it failed to start. `detail` is a short technical reason. */
+  /** Its command is not installed, or is older than Inkshell can use. */
+  | { state: 'missing'; isOld?: boolean }
+  /** Installed, but it failed to start. `detail` is a short technical reason. */
   | { state: 'broken'; detail: string }
   | { state: 'signed-out' }
   /** The browser is open for sign-in. */
   | { state: 'signing-in' }
-export type TutorStatus = TutorState & { provider: Provider }
+export type TutorStatus =
+  | (TutorState & { provider: Provider })
+  /** The student has not picked one, and it is not for the app to say: both are installed, or neither is. */
+  | { state: 'choose'; isInstalled: boolean }
 
 export type TutorErrorKind =
   | 'offline'
@@ -174,6 +177,9 @@ export interface InkshellApi {
     status(): Promise<TutorStatus>
     /** Runs the checks again. */
     recheck(): Promise<TutorStatus>
+    choose(provider: Provider): Promise<void>
+    /** Puts the command that installs it on the clipboard. */
+    copyInstall(provider: Provider): Promise<void>
     /** Starts the provider's own login. Progress arrives through onStatus. */
     signIn(): Promise<void>
     onStatus(listener: (status: TutorStatus) => void): Unsubscribe

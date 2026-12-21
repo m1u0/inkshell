@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions as Item } from 'electron'
+import { NAMES } from '../shared/install'
 import type { MenuAction, Provider } from '../shared/types'
 import type { Bridge } from './ipc'
 import type { Tutor } from './acp/tutor'
@@ -57,8 +58,8 @@ export function installMenu(store: Sessions, bridge: Bridge, tutor: Tutor, activ
         void tutor.warm()
       }
     })
-    const provider = (value: Provider, label: string) =>
-      radio(label, tutor.provider === value, () => tutor.choose(value))
+    const provider = (value: Provider) =>
+      radio(NAMES[value], !tutor.isOpen && tutor.provider === value, () => tutor.choose(value))
     const mode = (value: typeof prefs.mode, label: string) =>
       radio(label, prefs.mode === value, () => store.settings.update({ mode: value }))
     function choices(field: 'model' | 'effort', ...ids: string[]) {
@@ -140,7 +141,7 @@ export function installMenu(store: Sessions, bridge: Bridge, tutor: Tutor, activ
           mode('socratic', 'Socratic'),
           mode('partner', 'Study Partner'),
           separator,
-          { label: 'Provider', submenu: [provider('antigravity', 'Antigravity'), provider('claude', 'Claude Code')] },
+          { label: 'Provider', submenu: [provider('antigravity'), provider('claude')] },
           { label: 'Model', submenu: choices('model', 'model') },
           { label: 'Thinking Level', submenu: choices('effort', 'thought_level', 'effort') }
         ]

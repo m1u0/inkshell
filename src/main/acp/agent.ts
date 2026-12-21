@@ -7,12 +7,14 @@ import type { Provider } from '../../shared/types'
 import { DEFAULTS } from '../storage/settings'
 import { prepareProfile } from './permissions'
 
-/** How to run a tutor. Each is a command that speaks ACP on stdio; this is all that differs between them. */
+/** How to run a tutor. Each speaks ACP on stdio; this is all that differs between them. */
 export interface AgentKind {
   provider: Provider
   command: string
-  /** Names another executable. For tests. */
+  /** Names a stand-in, which speaks ACP itself. For tests. */
   override: string
+  /** A script of ours that speaks ACP for the command, if it does not do so itself. */
+  adapter?: string
   /** Creates what it needs on disk. */
   prepare(root: string): Promise<{ cwd: string; serve: string[]; login: string[] }>
   env?: NodeJS.ProcessEnv
@@ -50,15 +52,16 @@ export const antigravity: AgentKind = {
   thinking: 'thought_level'
 }
 
-/** Claude Code, through the ACP adapter that other editors use too. It brings its own copy of Claude Code. */
+/** The student's own Claude Code, through the ACP adapter that other editors use too. */
 export const claude: AgentKind = {
   provider: 'claude',
-  command: 'claude-agent-acp',
+  command: 'claude',
   override: 'INKSHELL_CLAUDE_PATH',
+  adapter: join(import.meta.dirname, 'claude-adapter.js'),
   async prepare(root) {
     const cwd = join(root, 'agent-cwd')
     await mkdir(cwd, { recursive: true, mode: 0o700 })
-    return { cwd, serve: [], login: ['--cli', 'auth', 'login'] }
+    return { cwd, serve: [], login: ['auth', 'login'] }
   },
   env: {
     // A key left in the environment would be billed instead of the account the student signed in with.
@@ -157,6 +160,18 @@ export const envOf = ({ env }: AgentKind, path: string) => ({
   ...env,
   PATH: [dirname(path), ...directories].join(delimiter)
 })
+
+/** What to start so that the command at `path` speaks ACP. */
+export function serverOf(kind: AgentKind, path: string, args: string[]) {
+  const env = envOf(kind, path)
+  if (!kind.adapter || process.env[kind.override]) return { file: path, args, env }
+  return {
+    file: process.execPath,
+    args: [kind.adapter],
+    // Runs the script with the Node.js that is in Electron, so the student needs none.
+    env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: path }
+  }
+}
 
 /** `isThorough` also looks where only the student's shell would, which takes a moment. */
 export async function findCommand({ command, override }: AgentKind, isThorough = true) {

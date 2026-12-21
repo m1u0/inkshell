@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TurnActivity } from './activity'
-import { claude, envOf, findCommand } from './agent'
+import { antigravity, claude, envOf, findCommand, serverOf } from './agent'
 import { AcpClient, tutorError, type Config } from './client'
 import { decidePermission } from './permissions'
 import { Tutor } from './tutor'
@@ -36,6 +36,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   if (method==='initialize') return send({id,result:{protocolVersion:1,agentCapabilities:{
     promptCapabilities:{image:true},mcpCapabilities:{http:true},sessionCapabilities:{resume:{},close:{}},auth:{status:{}}}}})
   if (method==='auth/status') return send({id,result:{state:fs.existsSync('../signed-out')?'unauthenticated':'authenticated'}})
+  if (method==='session/new' && fs.existsSync('../outdated')) return send({id,error:{code:-32603,message:'Internal error: The Claude Code that CLAUDE_CODE_EXECUTABLE names (/x) is too old: update it to 2.1.327.'}})
   if (method==='session/new') return send({id,result:{sessionId:'claude-'+ ++count,configOptions}})
   if (method==='session/resume') { broken.delete(params.sessionId); return send({id,result:{configOptions}}) }
   if (method==='session/set_config_option') {
@@ -85,7 +86,7 @@ const sessionCalls = async () =>
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'inkshell-claude-'))
-  path = join(root, 'claude-agent-acp')
+  path = join(root, 'claude')
   await writeFile(path, fake, { mode: 0o755 })
   vi.stubEnv('INKSHELL_CLAUDE_PATH', path)
   vi.stubEnv('INKSHELL_AGY_PATH', '/nowhere/agy')
@@ -155,7 +156,12 @@ it('notices before the first message that nobody is signed in, and signs in from
   expect(await client.check()).toEqual({ state: 'signed-out' })
   await client.signIn()
   await vi.waitFor(() => expect(client.status).toEqual({ state: 'ready' }), 5000)
-  expect((await calls()).find(({ login }) => login)).toEqual({ login: ['--cli', 'auth', 'login'] })
+  expect((await calls()).find(({ login }) => login)).toEqual({ login: ['auth', 'login'] })
+})
+
+it('says when Claude Code has to be updated', async () => {
+  await writeFile(join(root, 'outdated'), '')
+  expect(await client.check()).toEqual({ state: 'missing', isOld: true })
 })
 
 it('can start signing in over after the browser was closed', async () => {
@@ -214,6 +220,52 @@ it('shows what Claude is doing, but only on this canvas', () => {
     { kind: 'searching', about: null },
     { kind: 'writing-math', about: 'Decay' }
   ])
+})
+
+it('runs the student’s own Claude Code, with nothing else to install', () => {
+  vi.stubEnv('INKSHELL_CLAUDE_PATH', undefined)
+  const { file, args, env } = serverOf(claude, '/somewhere/claude', [])
+  expect([file, ...args]).toEqual([process.execPath, expect.stringMatching(/claude-adapter\.js$/)])
+  expect(env).toMatchObject({ ELECTRON_RUN_AS_NODE: '1', CLAUDE_CODE_EXECUTABLE: '/somewhere/claude', ANTHROPIC_API_KEY: undefined })
+})
+
+it('asks the student when both are installed, and starts neither before that', async () => {
+  vi.stubEnv('INKSHELL_AGY_PATH', path)
+  const store = new Sessions(root, async () => {})
+  await store.init()
+  tutor = new Tutor(root, server, store)
+  expect(await tutor.check()).toEqual({ state: 'choose', isInstalled: true })
+  await tutor.warm()
+  await expect(calls()).rejects.toThrow('ENOENT')
+  await tutor.choose('claude')
+  expect(tutor.status).toEqual({ state: 'ready', provider: 'claude' })
+  expect(tutor.isOpen).toBe(false)
+})
+
+it('asks when only the login shell knows about the other one', async () => {
+  const shell = join(root, 'shell')
+  await writeFile(shell, `#!/bin/sh\nprintf "\\n%s" "${root}"\n`, { mode: 0o755 })
+  await writeFile(join(root, 'late-agy'), '', { mode: 0o755 })
+  vi.stubEnv('SHELL', shell)
+  vi.stubEnv('INKSHELL_AGY_PATH', undefined)
+  const { command } = antigravity
+  antigravity.command = 'late-agy'
+  // The shell was asked a moment ago, in another test.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
+  try {
+    const store = new Sessions(root, async () => {})
+    await store.init()
+    tutor = new Tutor(root, server, store)
+    await tutor.check()
+    await vi.waitFor(() => expect(tutor!.status).toEqual({ state: 'choose', isInstalled: true }), 8000)
+    // The one that has started is kept if it is the one.
+    await tutor.choose('claude')
+    expect(tutor.status).toEqual({ state: 'ready', provider: 'claude' })
+    expect((await calls()).filter(({ method }) => method === 'initialize')).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+    antigravity.command = command
+  }
 })
 
 it('uses the tutor that is installed until the student picks one', async () => {

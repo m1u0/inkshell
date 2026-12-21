@@ -17,11 +17,11 @@ Inkshell is for learning that benefits from visual back-and-forth, which text ch
 ## Setup
 
 1. **Install Inkshell.** Download the [latest release](https://github.com/m1u0/inkshell/releases/latest) for Macs with Apple silicon and drag it to Applications. It isn't notarized, so the first time, open it, then choose **Open Anyway** in System Settings → Privacy & Security.
-2. **Connect a tutor.** Set up either one, then open Inkshell and press **Sign in** if it asks.
-   - **Antigravity:** Install the [Antigravity CLI](https://antigravity.google/download).
-   - **Claude Code:** With Node.js 22 or later, run `npm install -g @agentclientprotocol/claude-agent-acp`.
+2. **Connect a tutor.** If you already use Antigravity or Claude Code in Terminal, just open Inkshell. It finds them, asks which one you want if you have both, and uses the account you signed in with. Otherwise, run one of these in Terminal first:
+   - **Antigravity:** `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+   - **Claude Code:** `curl -fsSL https://claude.ai/install.sh | bash`
 
-Inkshell uses whichever it finds. Switch between them, or change the model, in the **Tutor** menu. A pen tablet and a dictation tool are optional.
+Switch between them, or change the model, in the **Tutor** menu. A pen tablet and a dictation tool are optional.
 
 ## Development
 

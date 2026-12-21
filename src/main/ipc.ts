@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { ipcMain, nativeTheme, type WebContents, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { clipboard, ipcMain, nativeTheme, type WebContents, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { EVENT, INVOKE, REPLY } from '../shared/channels'
+import { INSTALL } from '../shared/install'
 import {
   canvasReplySchema,
   changeSettingsSchema,
   notebookIdSchema,
+  providerSchema,
   renameNotebookSchema,
   saveNotebookSchema,
   settingsSchema,
@@ -112,6 +114,8 @@ export function installIpc(store: Sessions, tutor: Tutor) {
   handle('notebooksRestore', (value) => store.restore(notebookIdSchema.parse(value)))
   handle('tutorStatus', () => tutor.status)
   handle('tutorSignIn', () => tutor.signIn())
+  handle('tutorChoose', (value) => tutor.choose(providerSchema.parse(value)))
+  handle('tutorCopyInstall', (value) => clipboard.writeText(INSTALL[providerSchema.parse(value)]))
   handle('tutorRecheck', () => tutor.check())
   handle('tutorSend', (value) => turns.send(turnRequestSchema.parse(value)))
   handle('tutorCancel', (value) => turns.cancel(z.uuid().parse(value)))

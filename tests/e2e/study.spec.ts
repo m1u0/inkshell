@@ -1,5 +1,9 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import electron from 'electron'
 import { expect, test } from './desk'
 
 test('the tutor can erase only explicitly selected ink and one undo restores it', async ({ desk }) => {
@@ -129,13 +133,39 @@ test('Claude Code tutors when it is the one installed, and the next launch resum
 
 test('without a tutor the card says so and the board still works', async ({ desk }) => {
   await desk.launch('/nowhere/agy')
-  await expect(desk.page.getByRole('button', { name: 'Get Antigravity' })).toBeVisible()
-  await expect(desk.page.getByRole('button', { name: 'Get Claude Code' })).toBeVisible()
+  await expect(desk.page.locator('.note-command code')).toHaveText([/antigravity\.google/, /claude\.ai/])
+  await desk.page.getByRole('button', { name: 'Copy the command for Claude Code' }).click()
+  await expect(desk.page.getByText('Copied')).toBeVisible()
   await desk.type('Hello')
   await expect(desk.page.getByRole('button', { name: 'Send' })).toHaveAttribute('data-ready', 'false')
   await desk.draw([600, 300], [720, 300])
   await desk.app.close()
   expect(await desk.savedInk()).toHaveLength(1)
+})
+
+test('with both installed the student picks the tutor, once', async ({ desk }) => {
+  const both = [resolve('tests/e2e/fake-agy.mjs'), resolve('tests/e2e/fake-claude.mjs')] as const
+  await desk.launch(...both)
+  await expect(desk.page.locator('.note')).toContainText('Which one')
+  await desk.type('Hello')
+  await expect(desk.page.getByRole('button', { name: 'Send' })).toHaveAttribute('data-ready', 'false')
+  await desk.page.getByRole('button', { name: 'Claude Code' }).click()
+  await expect(desk.page.locator('.note')).toHaveCount(0)
+  await desk.page.keyboard.press('Enter')
+  await expect(desk.page.locator('.message')).toContainText('Claude new')
+  await desk.app.close()
+  await desk.launch(...both)
+  await expect(desk.page.locator('.message')).toContainText('Claude new')
+  await expect(desk.page.locator('.note')).toHaveCount(0)
+})
+
+test('the built-in adapter for Claude Code runs on the app’s own Node.js', async () => {
+  const child = spawn(electron as unknown as string, ['out/main/claude-adapter.js'], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'ignore'] })
+  child.stdin.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{}}}\n')
+  const [line] = await once(createInterface({ input: child.stdout }), 'line')
+  expect(JSON.parse(line).result).toMatchObject({ protocolVersion: 1, agentCapabilities: { promptCapabilities: { image: true }, mcpCapabilities: { http: true } } })
+  child.stdin.end()
+  expect(await once(child, 'exit')).toEqual([0, null])
 })
 
 test('the theme and the cursor take effect at once and are remembered', async ({ desk }) => {

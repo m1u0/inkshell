@@ -13,6 +13,8 @@ export const INVOKE = {
   tutorStatus: 'tutor:status',
   tutorRecheck: 'tutor:recheck',
   tutorSignIn: 'tutor:sign-in',
+  tutorChoose: 'tutor:choose',
+  tutorCopyInstall: 'tutor:copy-install',
   tutorSend: 'tutor:send',
   tutorCancel: 'tutor:cancel',
   settingsGet: 'settings:get',

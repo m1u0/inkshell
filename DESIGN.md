@@ -33,7 +33,7 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 |---|---|---|
 | **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, eraser, lasso select, pan, undo, redo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
-| **AI Backend** | Antigravity (`agy acp --stdio`) or Claude Code (`claude-agent-acp`), with provider, model and thinking-level menus | A separate Codex adapter |
+| **AI Backend** | Antigravity (`agy acp --stdio`) or Claude Code (through `claude-agent-acp`), with provider, model and thinking-level menus | A separate Codex adapter |
 | **Tutor Canvas Output** | Wrapped Markdown with inline and display LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; tutor SVG + MathJax covers 95% cleanly) |
 | **Pedagogy & State** | Existing `socratic-tutor` prompt discipline + ACP native `session/resume` | Custom SQLite mastery database, separate skill-tree dashboard UI |
 | **Storage** | Atomic local files per notebook (`meta.json`, `scene.excalidraw`, `messages.json`, `seen.json`) | SQLite / native addons (`better-sqlite3` rebuild friction), cloud sync, multi-device |
@@ -181,7 +181,7 @@ Inkshell runs as a standard security-hardened Electron desktop app (`contextIsol
                 ▼                                    │
        ┌─────────────────────────────────────────────┴────┐
        │  Antigravity (`agy acp`)                         │
-       │  or Claude Code (`claude-agent-acp`)             │
+       │  or Claude Code (through `claude-agent-acp`)     │
        └──────────────────────────────────────────────────┘
 ```
 
@@ -260,7 +260,7 @@ agy acp --stdio --sandbox --disable-telemetry --include-default-customizations=f
 
 Verified protocol capabilities used in v1:
 - **Handshake:** `initialize` (`protocolVersion: 1`) requires `promptCapabilities.image` and `mcpCapabilities.http`. Inkshell uses `session/resume` when offered, else `session/load`, and sends its instructions in `_meta.antigravity.systemPrompt.append`.
-- **Auth check:** On startup, if `agy` is missing, signed out, or broken, the tutor card says so calmly, with one button: Get Antigravity, Sign in (which runs `agy acp --login`), or Try again. It checks again when sign-in finishes or the window comes back to the front.
+- **Auth check:** On startup, if `agy` is missing, signed out, or broken, the tutor card says so calmly, with one thing to do: copy the install command, Sign in (which runs `agy acp --login`), or Try again. It checks again when sign-in finishes or the window comes back to the front.
 - **Session creation:** `session/new` passes:
   - `cwd`: Dedicated isolated scratch folder (`~/Library/Application Support/Inkshell/agent-cwd`).
   - `mcpServers`: Single localhost Streamable HTTP MCP server entry pointing to `http://127.0.0.1:<port>/mcp` with `Authorization: Bearer <ephemeral-token>`.
@@ -271,12 +271,12 @@ Verified protocol capabilities used in v1:
   - Shell commands, file access, arbitrary URL reads, and unrelated agent helpers remain blocked. Search uses the isolated tutor profile and sends queries to the search provider.
 
 **Claude Code** uses the same client. `acp/agent.ts` holds everything that differs:
-- **Command:** `claude-agent-acp`, the ACP adapter other editors use, installed by the student. Inkshell looks in the usual folders and then on the login shell's `PATH`. Sign in runs `claude-agent-acp --cli auth login`.
+- **Command:** The student's own `claude`, 2.1.327 or later. `claude-agent-acp`, the ACP adapter other editors use, is built into Inkshell (`acp/claude-adapter.ts`) and runs with Electron's Node.js, so there is nothing else to install. Sign in runs `claude auth login`.
 - **Isolation:** `_meta` replaces the system prompt, limits built-in tools to `WebSearch` and `WebFetch` (Claude's search mostly returns links, where Antigravity's returns contents), preapproves only the session's canvas server, and loads none of the student's settings, skills, agents, hooks, plugins or memory. Each message costs one model request. Every permission request is refused. `@file` mentions in the student's words stay plain words. `ANTHROPIC_API_KEY` is dropped so that the signed-in account is used.
 - **Sessions:** Each costs a process, so only the notebook in use keeps one open. Others resume when next used. The canvas server has the same name in all of them, so instructions, tools and earlier messages can come from the model’s prompt cache. A saved session belongs to the provider that made it; the other starts a new one from the local transcript.
 
 **For both:**
-- **Provider:** Whichever is installed, Antigravity first, until the student picks one in `Tutor → Provider`.
+- **Provider:** Inkshell looks in the usual folders and then on the login shell's `PATH`. If one is installed it is used. If both are, the card asks, and nothing starts until the student picks. If neither is, the card gives the install command for each. `Tutor → Provider` changes the choice.
 - **Model and thinking level:** The `Tutor` menu lists what the provider reports, and changes apply to the next turn. Each provider remembers its own. The defaults are Gemini 4 Neon and Claude Opus 5.6, both at `medium`. Only what the student picks is saved, so a new default reaches everyone else. Inkshell adds Opus 5.6 to the list of a Claude Code that does not have it yet.
 
 ### 6.2 Canvas MCP Server (5 Focused Tools)

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { BoardMark, Message, TurnRequest, TutorErrorKind, TutorState } from '../../shared/types'
 import type { CanvasServer } from '../mcp/server'
 import type { Dispatch } from '../mcp/tools'
-import { envOf, findCommand, type AgentKind } from './agent'
+import { envOf, findCommand, serverOf, type AgentKind } from './agent'
 import { decidePermission } from './permissions'
 import type { TurnActivity } from './activity'
 import { promptBlocks, recordCapture, selectedInk, type Memory, type TutorMode } from './context'
@@ -157,9 +157,11 @@ export class AcpClient {
       return this.setStatus(
         error instanceof Missing
           ? { state: 'missing' }
-          : kind === 'signed-out'
-            ? { state: 'signed-out' }
-            : { state: 'broken', detail }
+          : / is too old\b/.test(detail)
+            ? { state: 'missing', isOld: true }
+            : kind === 'signed-out'
+              ? { state: 'signed-out' }
+              : { state: 'broken', detail }
       )
     }
   }
@@ -240,7 +242,8 @@ export class AcpClient {
     const { cwd, serve } = await this.kind.prepare(this.root)
     if (this.closed) throw new Error('Shutting down')
     this.cwd = cwd
-    const child = (this.child = spawn(path, serve, { cwd, env: envOf(this.kind, path) }))
+    const { file, args, env } = serverOf(this.kind, path, serve)
+    const child = (this.child = spawn(file, args, { cwd, env }))
     const lost = () => {
       if (child === this.child) this.disconnect()
     }

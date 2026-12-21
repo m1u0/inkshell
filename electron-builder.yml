@@ -5,6 +5,12 @@ directories:
   buildResources: resources
 files:
   - out/**
+# The adapter for Claude Code is built into out/.
+extraResources:
+  - from: node_modules/@agentclientprotocol/claude-agent-acp/LICENSE
+    to: licenses/claude-agent-acp.txt
+  - from: node_modules/@anthropic-ai/claude-agent-sdk/LICENSE.md
+    to: licenses/claude-agent-sdk.md
 mac:
   category: public.app-category.education
   icon: resources/icon.icns

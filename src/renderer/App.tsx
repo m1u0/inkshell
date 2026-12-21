@@ -345,7 +345,7 @@ function useTutorStatus(): TutorStatus {
     return stop
   }, [tutor])
   // Coming back from installing or signing in should be enough.
-  const waiting = status.state === 'missing' || status.state === 'broken' || status.state === 'signed-out'
+  const waiting = status.state === 'choose' || status.state === 'missing' || status.state === 'broken' || status.state === 'signed-out'
   useEffect(() => {
     if (!waiting) return
     const check = () => void tutor.recheck()

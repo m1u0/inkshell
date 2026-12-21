@@ -3,7 +3,7 @@ import { notebooks as fixtures, REPLIES } from './fixture'
 
 /**
  * A stand-in for main and the tutor, for working on the interface in a plain browser.
- * ?notebook=rc|long|eig|four|blank  ?status=missing|signed-out|signing-in|broken  ?provider=claude  ?fail=offline|limit|…  ?delay=ms
+ * ?notebook=rc|long|eig|four|blank  ?status=choose|none|missing|signed-out|signing-in|broken  ?provider=claude  ?fail=offline|limit|…  ?delay=ms
  */
 const query = new URLSearchParams(location.search)
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -32,6 +32,7 @@ export function installMock(): void {
 
   const provider = query.get('provider') === 'claude' ? 'claude' : 'antigravity'
   let status = { provider, state: query.get('status') ?? 'ready', detail: 'agy 1.2.0 is older than 1.5' } as TutorStatus
+  if (query.get('status') === 'choose' || query.get('status') === 'none') status = { state: 'choose', isInstalled: query.get('status') === 'choose' }
   const setStatus = (next: TutorState) => statuses.emit((status = { ...next, provider }))
 
   const list = () => [...books.values()].sort((a, b) => b.updatedAt - a.updatedAt).map(({ scene: _, scroll: __, messages: ___, activeTurn: ____, ...summary }) => summary)
@@ -93,6 +94,8 @@ export function installMock(): void {
         await wait(2500)
         setStatus({ state: 'ready' })
       },
+      choose: async () => setStatus({ state: 'ready' }),
+      copyInstall: async () => {},
       onStatus: statuses.on,
       send: async (request) => {
         const { turnId, notebookId, text } = request

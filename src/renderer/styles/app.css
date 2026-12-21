@@ -999,8 +999,35 @@ header[data-inking='true'] * {
   line-height: var(--pill);
 }
 
-.note-action:hover {
+.note-action:hover,
+.note-copy:hover {
   background: var(--press);
+}
+
+.note-command {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  margin: var(--paragraph) 0;
+  font-size: var(--text-row);
+  font-weight: var(--weight-medium);
+}
+
+.note-copy {
+  padding: var(--link-rise) var(--link-pad);
+  border-radius: var(--link-radius);
+  background: var(--wash);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.note-command code {
+  grid-column: 1 / -1;
+  margin-top: var(--rise);
+  color: var(--quiet);
+  font: var(--text-code) / var(--leading-small) var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .problem-link {

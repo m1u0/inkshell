@@ -3,7 +3,7 @@ import { defineConfig } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    build: { rollupOptions: { input: 'src/main/index.ts' } }
+    build: { rollupOptions: { input: { index: 'src/main/index.ts', 'claude-adapter': 'src/main/acp/claude-adapter.ts' } } }
   },
   preload: {
     // A sandboxed preload must be a single CommonJS file.

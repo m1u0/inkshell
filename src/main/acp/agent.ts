@@ -4,6 +4,7 @@ import { access, mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import type { Provider } from '../../shared/types'
+import { DEFAULTS } from '../storage/settings'
 import { prepareProfile } from './permissions'
 
 /** How to run a tutor. Each is a command that speaks ACP on stdio; this is all that differs between them. */
@@ -82,6 +83,12 @@ export const claude: AgentKind = {
         // Nothing from the student's own setup: no CLAUDE.md, hooks, plugins or other servers.
         settingSources: [],
         strictMcpConfig: true,
+        // A Claude Code that does not list the default model yet offers it too, treated like the one before.
+        settings: {
+          modelPicker: {
+            options: [{ model: DEFAULTS.claude.model, label: 'Opus 5.6', behavesAs: 'claude-opus-5-5' }]
+          }
+        },
         // Without a name it would ask a model for one, and Inkshell never shows it.
         title: 'Inkshell',
         // Otherwise a resumed conversation keeps its first prompt, and with it the old tutor mode.

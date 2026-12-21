@@ -47,6 +47,8 @@ interface Session {
   route: Route
   config: Config
   mode: TutorMode
+  /** The model last asked for. The agent may list it under another name. */
+  model?: string
   turn?: Turn
   tools?: Dispatch
   settling?: Promise<void>
@@ -494,9 +496,18 @@ export class AcpClient {
       [this.kind.thinking, turn.effort]
     ] as const) {
       const option = session.config.find((c) => c.id === configId)
-      if (!option || option.currentValue === value || !option.options.some((o) => o.value === value)) continue
-      const result = await this.rpc('session/set_config_option', { sessionId: session.id, configId, value })
-      session.config = readConfig(result.configOptions)
+      if (!option || option.currentValue === value) continue
+      const isListed = option.options.some((o) => o.value === value)
+      // Claude lists its newest Opus as "opus", but knows it by its full name too.
+      if (!isListed && (configId !== 'model' || session.model === value)) continue
+      if (configId === 'model') session.model = value
+      try {
+        const result = await this.rpc('session/set_config_option', { sessionId: session.id, configId, value })
+        session.config = readConfig(result.configOptions)
+      } catch (error) {
+        // A model this agent does not have leaves it on its own.
+        if (isListed || tutorError(error).kind !== 'unknown') throw error
+      }
     }
   }
 

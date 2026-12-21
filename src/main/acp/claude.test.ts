@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TurnActivity } from './activity'
 import { claude, envOf, findCommand } from './agent'
-import { AcpClient, tutorError } from './client'
+import { AcpClient, tutorError, type Config } from './client'
 import { decidePermission } from './permissions'
 import { Tutor } from './tutor'
 import { startServer, type CanvasServer } from '../mcp/server'
@@ -26,7 +26,7 @@ const broken = new Set()
 let count = 0
 const configOptions = [
   {id:'fast',type:'boolean',currentValue:false},
-  {id:'model',currentValue:'default',options:[{name:'Default',value:'default'},{name:'Opus',value:'opus'}]},
+  {id:'model',currentValue:'default',options:[{name:'Default',value:'default'},{name:'Opus 5.6',value:'opus'}]},
   {id:'effort',currentValue:'default',options:[{name:'Default',value:'default'},{name:'Low',value:'low'}]}
 ]
 require('node:readline').createInterface({input:process.stdin}).on('line', line => {
@@ -38,7 +38,8 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
   if (method==='session/new') return send({id,result:{sessionId:'claude-'+ ++count,configOptions}})
   if (method==='session/resume') { broken.delete(params.sessionId); return send({id,result:{configOptions}}) }
   if (method==='session/set_config_option') {
-    configOptions.find(o=>o.id===params.configId).currentValue = params.value
+    if (params.value==='retired') return send({id,error:{code:-32602,message:'Invalid params'}})
+    configOptions.find(o=>o.id===params.configId).currentValue = params.value==='claude-opus-5-6' ? 'opus' : params.value
     return send({id,result:{configOptions}})
   }
   if (method==='session/prompt') {
@@ -115,6 +116,24 @@ it('opens a session that can only draw and search, at the chosen thinking level,
     title: 'Inkshell'
   })
   expect(all.flatMap(({ set }) => (set ? [set] : []))).toEqual([['effort', 'low']])
+})
+
+it('asks once for a model that is listed under another name', async () => {
+  await client.close()
+  client = new AcpClient(claude, root, server, () => ({ ...target, model: 'claude-opus-5-6' }), 4000)
+  const configs: Config[] = []
+  client.onConfig = (config) => configs.push(config)
+  expect(await client.check()).toEqual({ state: 'ready' })
+  await client.warm()
+  expect((await calls()).flatMap(({ set }) => (set ? [set] : []))).toEqual([['model', 'claude-opus-5-6'], ['effort', 'low']])
+  expect(configs.at(-1)!.find(({ id }) => id === 'model')!.currentValue).toBe('opus')
+})
+
+it('still works when a chosen model is no longer offered', async () => {
+  await client.close()
+  client = new AcpClient(claude, root, server, () => ({ ...target, model: 'retired' }), 4000)
+  expect(await client.check()).toEqual({ state: 'ready' })
+  expect((await calls()).flatMap(({ set }) => (set ? [set] : []))).toEqual([['model', 'retired'], ['effort', 'low']])
 })
 
 it('finds a command that only the login shell knows about', async () => {

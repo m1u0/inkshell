@@ -1,6 +1,6 @@
 # Inkshell — v1 Design Document
 
-> **One-line summary:** A refined, native-feeling macOS study studio that pairs an edge-to-edge Excalidraw whiteboard with Gemini 4 Neon (via Antigravity ACP) or Claude Code as a Socratic tutor for electrical engineering, mathematics, and physics.
+> **One-line summary:** A refined, native-feeling macOS study studio that pairs an edge-to-edge Excalidraw whiteboard with Antigravity or Claude Code as a Socratic tutor for electrical engineering, mathematics, and physics.
 
 ---
 
@@ -13,12 +13,12 @@ Inkshell turns a screenless pen tablet + voice dictation (**Wispr Flow**) into a
 1. **Write & annotate** freely on a full-window Excalidraw canvas with a pen tablet.
 2. **Speak** naturally using Wispr Flow (recommended), or type. Both land in the same text box, with no need to click it first.
 3. **Inkshell automatically describes what changed** since the tutor last looked—new, changed, erased, and moved work—and attaches crisp pictures of only those parts.
-4. **Gemini 4 Neon responds** as a Socratic tutor—one short reply with at most one question in a small floating card, while placing equations, circuit schematics, plots, or amber "look here" marks directly onto clear paper on your board.
+4. **The tutor responds** Socratically—one short reply with at most one question in a small floating card, while placing equations, circuit schematics, plots, or amber "look here" marks directly onto clear paper on your board.
 
 ### Design Principles
 
 1. **Paper first, chrome quiet.** The whiteboard fills 100% of the window. The few controls sit on small translucent pills that stay put, so you always know where they are, and never cover your writing for long.
-2. **Ruthless v1 discipline.** Borrow proven experiential primitives (Excalidraw for ink, Wispr Flow for dictation, Antigravity ACP for Gemini 4 Neon, MathJax/KaTeX for math). Build only the thin, deeply polished seam that unites them.
+2. **Ruthless v1 discipline.** Borrow proven experiential primitives (Excalidraw for ink, Wispr Flow for dictation, Antigravity or Claude Code over ACP for the tutor, MathJax/KaTeX for math). Build only the thin, deeply polished seam that unites them.
 3. **Respect the pen and viewport.** Never steal focus mid-stroke, never move the paper when the tutor draws, and limit tutor erasure to ink explicitly selected by the student.
 4. **Few colors, one meaning each.** Monochrome ink and paper; amber belongs to the tutor and always means "look here".
 5. **Craft over feature count.** Compact, harmonious spacing and smooth, interruptible motion. A small app that feels like Apple Freeform meets Linear is vastly better than a sprawling workbench.
@@ -33,8 +33,8 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 |---|---|---|
 | **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, eraser, lasso select, pan, undo, redo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
-| **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low), or Claude Code (`claude-agent-acp`), with provider, model and thinking-level menus | A separate Codex adapter |
-| **Tutor Canvas Output** | Wrapped Markdown with inline and display LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
+| **AI Backend** | Antigravity (`agy acp --stdio`) or Claude Code (`claude-agent-acp`), with provider, model and thinking-level menus | A separate Codex adapter |
+| **Tutor Canvas Output** | Wrapped Markdown with inline and display LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; tutor SVG + MathJax covers 95% cleanly) |
 | **Pedagogy & State** | Existing `socratic-tutor` prompt discipline + ACP native `session/resume` | Custom SQLite mastery database, separate skill-tree dashboard UI |
 | **Storage** | Atomic local files per notebook (`meta.json`, `scene.excalidraw`, `messages.json`, `seen.json`) | SQLite / native addons (`better-sqlite3` rebuild friction), cloud sync, multi-device |
 | **Platform & Polish** | macOS Apple Silicon Electron app (hiddenInset title bar, native menu bar, Light/Dark sync), ad-hoc signed for this Mac | Windows/Linux support, PDF import, radial pen menus, custom Wacom/tablet driver hooks, auto-updater, Developer ID notarization |
@@ -127,7 +127,7 @@ There is one text box and two ways to fill it: typing, or (recommended) dictatio
 - **Sending:** Nothing sends itself. Typed, pasted and dictated text all wait for `Enter` (`Shift+Enter` for a new line) or the send button beside the words. With an empty reply, `Enter` or the same button sends new handwriting or a pointing loop for review, when there is any. Pausing while writing never sends a turn. `Esc` stops the tutor.
 - **One button:** A single button sends while composing and stops while the tutor answers. It is a return symbol in the card's bottom right corner: flat and faint when there is nothing to send, and in a solid ink circle when there are words or new work on the board. Nothing else on the card is solid.
 - **`Esc`, in order:** closes a menu, clears the selection, collapses the page, and only then stops the tutor, and only if the reply is empty.
-- **Never in the way of the pen:** While Neon is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
+- **Never in the way of the pen:** While the tutor is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
 - **No attachment controls:** What the tutor sees is decided automatically (Section 5.3), so there is nothing to toggle.
 
 ### 3.7 The Tutor Card
@@ -180,14 +180,14 @@ Inkshell runs as a standard security-hardened Electron desktop app (`contextIsol
                 │ stdio JSON-RPC (ACP v1)            │ HTTP MCP (localhost)
                 ▼                                    │
        ┌─────────────────────────────────────────────┴────┐
-       │  Antigravity (`agy acp`), Gemini 4 Neon default  │
+       │  Antigravity (`agy acp`)                         │
        │  or Claude Code (`claude-agent-acp`)             │
        └──────────────────────────────────────────────────┘
 ```
 
 ### Architectural Boundaries
 
-- **Single source of truth for the scene:** Excalidraw in the renderer owns the live scene. When the MCP server receives a `canvas_*` tool call from Antigravity, the main process validates and preprocesses assets (e.g., LaTeX → SVG, SVG sanitization), forwards a typed command over IPC to the renderer, awaits the renderer's result (element IDs, placed bounding box, or PNG bytes), and returns the MCP tool response.
+- **Single source of truth for the scene:** Excalidraw in the renderer owns the live scene. When the MCP server receives a `canvas_*` tool call from the tutor, the main process validates and preprocesses assets (e.g., LaTeX → SVG, SVG sanitization), forwards a typed command over IPC to the renderer, awaits the renderer's result (element IDs, placed bounding box, or PNG bytes), and returns the MCP tool response.
 - **One turn per notebook:** Each notebook has its own tutor session and can finish its reply while another notebook is open. Its drawings reach only its own board; while that board is not open they are refused and the tutor is told.
 - **No direct renderer-to-CLI coupling:** All process spawning, ACP JSON-RPC framing, MCP HTTP serving, and atomic disk writes live exclusively in the Electron main process.
 
@@ -231,7 +231,7 @@ Inkshell computes placement in board units. Toolbar and card bounds are converte
 
 ### 5.3 Canvas Context Pipeline (Push + Pull)
 
-To give Gemini 4 Neon clear vision of dense handwriting without wasting latency or tokens:
+To give the tutor clear vision of dense handwriting without wasting latency or tokens:
 
 1. **Memory of what was seen:** After each turn, Inkshell keeps what the tutor has seen (`seen.json`). The next message describes only the difference.
 2. **Automatic push on send:** A compact text header lists the viewport and the changes as rectangles in board units—`New`, `Changed`, `Erased`, `Moved`, removed tutor marks, the tutor's own objects, and a `Circled` area when the student pointed. The active exercise also supplies its exact Markdown as quoted data, even after compaction or session recovery. The most recently placed problem is active until the student chooses another in history. The notebook saves that choice with the view.
@@ -265,7 +265,6 @@ Verified protocol capabilities used in v1:
   - `cwd`: Dedicated isolated scratch folder (`~/Library/Application Support/Inkshell/agent-cwd`).
   - `mcpServers`: Single localhost Streamable HTTP MCP server entry pointing to `http://127.0.0.1:<port>/mcp` with `Authorization: Bearer <ephemeral-token>`.
   - `_meta.antigravity.systemPrompt.append`: The Socratic + Canvas system instruction layer (Section 7).
-- **Model & Effort selection:** Defaults to Gemini 4 Neon at `low` thinking, for quick back-and-forth. The `Tutor` menu lists the models and thinking levels that `agy` reports (for Neon, `low | medium | high | xhigh`), and changes apply to the next turn.
 - **Session resumption:** Reopening a saved notebook calls `session/resume` / `session/load` with the persisted `acpSessionId`, keeping full conversational memory intact. Changing the tutor mode reopens the same session with the new instructions. If a conversation cannot be resumed, a new session is given the local transcript.
 - **Permission gate (`session/request_permission`):**
   - Inkshell allows the five canvas tools on the active session’s exact MCP server and the built-in `search_web` tool. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
@@ -275,7 +274,10 @@ Verified protocol capabilities used in v1:
 - **Command:** `claude-agent-acp`, the ACP adapter other editors use, installed by the student. Inkshell looks in the usual folders and then on the login shell's `PATH`. Sign in runs `claude-agent-acp --cli auth login`.
 - **Isolation:** `_meta` replaces the system prompt, limits built-in tools to `WebSearch` and `WebFetch` (Claude's search mostly returns links, where Antigravity's returns contents), preapproves only the session's canvas server, and loads none of the student's settings, skills, agents, hooks, plugins or memory. Each message costs one model request. Every permission request is refused. `@file` mentions in the student's words stay plain words. `ANTHROPIC_API_KEY` is dropped so that the signed-in account is used.
 - **Sessions:** Each costs a process, so only the notebook in use keeps one open. Others resume when next used. A saved session belongs to the provider that made it; the other starts a new one from the local transcript.
-- **Choice:** Whichever is installed, Antigravity first, until the student picks one in `Tutor → Provider`. Each remembers its own model and thinking level.
+
+**For both:**
+- **Provider:** Whichever is installed, Antigravity first, until the student picks one in `Tutor → Provider`.
+- **Model and thinking level:** The `Tutor` menu lists what the provider reports, and changes apply to the next turn. Each provider remembers its own. The defaults are Gemini 4 Neon and Claude Opus 5.6, both at `medium`. Only what the student picks is saved, so a new default reaches everyone else. Inkshell adds Opus 5.6 to the list of a Claude Code that does not have it yet.
 
 ### 6.2 Canvas MCP Server (5 Focused Tools)
 
@@ -289,7 +291,7 @@ Hosted in-process inside Electron Main on `127.0.0.1:<random-port>` using `@mode
 | `canvas_highlight` | `target: { x, y, width, height }`, `style?: "circle" \| "underline" \| "box"`, `label?: string` | Draws a hand-drawn amber loop, underline, or box around an exact term, removing highlights from earlier turns. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
 | `canvas_remove` | `objectId: string` | Removes a previously placed **tutor-authored** object by `objectId`. The reserved ID `selection` removes only unchanged student strokes selected for this turn. |
 
-**Validation & Self-Healing:** If Neon passes malformed LaTeX or invalid SVG (no size, syntax error, unsupported element), the MCP tool returns a crisp `isError: true` message explaining the exact issue—allowing Neon to correct and retry within the same turn without putting broken artifacts on the student's board.
+**Validation & Self-Healing:** If the tutor passes malformed LaTeX or invalid SVG (no size, syntax error, unsupported element), the MCP tool returns a crisp `isError: true` message explaining the exact issue—allowing it to correct and retry within the same turn without putting broken artifacts on the student's board.
 
 ---
 
@@ -497,15 +499,15 @@ inkshell/
 - Strip Excalidraw web chrome; build the persistent top row (title, tools, settings), the pen menu, Warm Paper / Graphite palettes, the dot grid, Freedraw defaults, per-notebook zoom, and the pen's side-button eraser and line straightening.
 - Implement the atomic local notebook store, the notebook menu (new, open, rename, delete, undo delete), and `File → Export`.
 
-### Milestone 2 — Antigravity Socratic Tutor & Wispr Flow Loop ✓
-*Goal: Seamless voice + handwriting tutoring with Gemini 4 Neon.*
+### Milestone 2 — Socratic Tutor & Wispr Flow Loop ✓
+*Goal: Seamless voice + handwriting tutoring.*
 - Build the `agy acp --stdio` client in Main (initialize, auth preflight and sign-in, `session/new`, `session/resume`, streaming notifications, permission gate, model/thinking-level switching, crash recovery).
 - Build the movable tutor card with streaming Markdown + KaTeX, the activity line, and the expanded conversation (instead of the planned side panel).
 - Build the Wispr Flow–first reply box (text inserted anywhere in the window lands in it, and waits for `Enter`).
 - Implement the context pipeline: what changed since the tutor last looked, with pictures of only those parts (instead of the planned attachment pill).
 
 ### Milestone 3 — Bidirectional Shared Canvas (MCP) & Final Craft Pass ✓
-*Goal: Neon visibly teaches on the paper beside you.*
+*Goal: The tutor visibly teaches on the paper beside you.*
 - Spin up the authenticated `127.0.0.1` Streamable HTTP MCP server and register it per session in ACP.
 - Implement all 5 `canvas_*` tools, MathJax SVG rendering, strict SVG sanitization, in-view collision-free placement, and one-undo-step drawings with a short arrival fade.
 - Final polish pass: pointer behavior per tool, typing after erasing, dark/light contrast for generated SVGs & math, crash recovery, and end-to-end tests against a stand-in `agy`.

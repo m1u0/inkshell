@@ -110,14 +110,34 @@ it('persists observation versions with their session across a restart', async ()
   expect(store.lastSession('antigravity').id).toBeNull()
   expect((await store.append(id, message())).memory).toEqual(memory)
 })
-it('defaults to Neon Low and honors a saved explicit choice', async () => {
-  expect(store.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'low' })
+it('has a default for each tutor and saves only what the student picks', async () => {
+  expect(store.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'medium' })
+  expect(store.lastSession('claude')).toMatchObject({ model: 'claude-opus-5-6', effort: 'medium' })
   await store.settings.choose('antigravity', { effort: 'high' })
   await store.settings.choose('claude', { model: 'sonnet' })
   const reopened = new Sessions(root, trash)
   await reopened.init()
   expect(reopened.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'high' })
-  expect(reopened.lastSession('claude')).toMatchObject({ model: 'sonnet', effort: 'low' })
+  expect(reopened.lastSession('claude')).toMatchObject({ model: 'sonnet', effort: 'medium' })
+  expect(JSON.parse(await readFile(join(root, 'settings.json'), 'utf8'))).toMatchObject({
+    antigravity: { effort: 'high' },
+    claude: { model: 'sonnet' }
+  })
+})
+it.each([
+  [{ model: 'gemini-4-neon', effort: 'low' }, {}, {}],
+  [{ model: 'gemini-4-neon', effort: 'low', claude: { model: 'default', effort: 'low' } }, {}, {}],
+  [{ model: 'gemini-4-carbon', effort: 'low', claude: { model: 'opus', effort: 'high' } }, { model: 'gemini-4-carbon' }, { model: 'opus', effort: 'high' }],
+  [{ effort: 'high', claude: null }, { effort: 'high' }, {}],
+  // Picked in this version, where low is no longer the default.
+  [{ antigravity: { effort: 'low' }, claude: { effort: 'low' } }, { effort: 'low' }, { effort: 'low' }]
+])('keeps the picks but not the defaults saved in %j', async (saved, antigravity, claude) => {
+  await writeFile(join(root, 'settings.json'), JSON.stringify({ mode: 'partner', ...saved }))
+  await store.settings.load()
+  expect(store.settings.value).toMatchObject({ mode: 'partner' })
+  expect(store.settings.value.antigravity).toEqual(antigravity)
+  expect(store.settings.value.claude).toEqual(claude)
+  expect(store.settings.choice('antigravity')).toEqual({ model: 'gemini-4-neon', effort: 'medium', ...antigravity })
 })
 
 it('validates the scene and saves the exact original text, including whitespace and unknown fields', async () => {
@@ -207,8 +227,7 @@ it.each([
   const legacy = {
     last: id,
     mode: 'partner',
-    model: 'custom',
-    effort: 'high',
+    antigravity: { model: 'custom', effort: 'high' },
     claude: { model: 'opus', effort: 'medium' },
     bounds: { x: 20, y: 30, width: 900, height: 600 }
   }

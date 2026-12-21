@@ -31,6 +31,14 @@ export async function readJson(file: string): Promise<unknown> {
   }
 }
 
+/** What each tutor uses until the student picks something else. */
+export const DEFAULTS: Record<Provider, { model: string; effort: string }> = {
+  antigravity: { model: 'gemini-4-neon', effort: 'medium' },
+  claude: { model: 'claude-opus-5-6', effort: 'medium' }
+}
+/** Only what the student picked, so that a new default reaches everyone who did not. */
+const choiceSchema = z.object({ model: z.string().optional(), effort: z.string().optional() }).catch({})
+
 const schema = z.object({
   theme: settingsSchema.shape.theme.catch('system'),
   cursor: settingsSchema.shape.cursor.catch('dot'),
@@ -39,16 +47,27 @@ const schema = z.object({
   mode: z.enum(['socratic', 'partner']).catch('socratic'),
   /** Unset until the student picks one. Until then it is whichever is installed. */
   provider: providerSchema.optional().catch(undefined),
-  /** For Antigravity, which came first. */
-  model: z.string().catch('gemini-4-neon'),
-  effort: z.string().catch('low'),
-  claude: z.object({ model: z.string(), effort: z.string() }).catch({ model: 'default', effort: 'low' }),
+  antigravity: choiceSchema,
+  claude: choiceSchema,
   bounds: z
     .object({ x: z.int(), y: z.int(), width: z.int().positive(), height: z.int().positive() })
     .optional()
     .catch(undefined)
 })
 type Preferences = z.infer<typeof schema>
+
+/** Version 1.0.0 saved its defaults as if they had been picked, and Antigravity's outside any provider. */
+function upgrade(saved: unknown) {
+  if (!saved || typeof saved !== 'object' || !('model' in saved || 'effort' in saved)) return saved
+  const { model, effort, claude, ...rest } = saved as Record<string, unknown>
+  const picked = (values: object, defaults: Record<string, string>) =>
+    Object.fromEntries(Object.entries(values).filter(([key, value]) => value && value !== defaults[key]))
+  return {
+    ...rest,
+    antigravity: picked({ model, effort }, { model: 'gemini-4-neon', effort: 'low' }),
+    claude: picked(claude ?? {}, { model: 'default', effort: 'low' })
+  }
+}
 
 export class Settings {
   value = schema.parse({})
@@ -59,7 +78,7 @@ export class Settings {
   }
 
   async load() {
-    const result = schema.safeParse(await readJson(this.path))
+    const result = schema.safeParse(upgrade(await readJson(this.path)))
     if (result.success) this.value = result.data
   }
 
@@ -73,11 +92,10 @@ export class Settings {
 
   /** The model and thinking level are chosen for each provider. */
   choice(provider: Provider) {
-    const { model, effort, claude } = this.value
-    return provider === 'claude' ? claude : { model, effort }
+    return { ...DEFAULTS[provider], ...this.value[provider] }
   }
   choose(provider: Provider, change: { model?: string; effort?: string }) {
-    return this.update(provider === 'claude' ? { claude: { ...this.value.claude, ...change } } : change)
+    return this.update({ [provider]: { ...this.value[provider], ...change } })
   }
 
   drain() {

@@ -100,20 +100,24 @@ it('rejects escapes and unknown ids without creating paths', async () => {
   }
 })
 it('persists observation versions with their session across a restart', async () => {
-  await store.setSession(id, 'saved-session')
+  await store.setSession(id, 'saved-session', 'claude')
   const memory = { sessionId: 'saved-session', marks: [], age: 4, usage: 900 }
   await store.append(id, { ...message(), author: 'tutor' }, memory)
   store = new Sessions(root, trash)
   await store.init()
-  expect(store.lastSession.id).toBe('saved-session')
+  expect(store.lastSession('claude').id).toBe('saved-session')
+  // Nobody else can resume it.
+  expect(store.lastSession('antigravity').id).toBeNull()
   expect((await store.append(id, message())).memory).toEqual(memory)
 })
 it('defaults to Neon Low and honors a saved explicit choice', async () => {
-  expect(store.lastSession).toMatchObject({ model: 'gemini-4-neon', effort: 'low' })
-  await store.settings.update({ effort: 'high' })
+  expect(store.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'low' })
+  await store.settings.choose('antigravity', { effort: 'high' })
+  await store.settings.choose('claude', { model: 'sonnet' })
   const reopened = new Sessions(root, trash)
   await reopened.init()
-  expect(reopened.lastSession.effort).toBe('high')
+  expect(reopened.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'high' })
+  expect(reopened.lastSession('claude')).toMatchObject({ model: 'sonnet', effort: 'low' })
 })
 
 it('validates the scene and saves the exact original text, including whitespace and unknown fields', async () => {
@@ -205,6 +209,7 @@ it.each([
     mode: 'partner',
     model: 'custom',
     effort: 'high',
+    claude: { model: 'opus', effort: 'medium' },
     bounds: { x: 20, y: 30, width: 900, height: 600 }
   }
   await writeFile(join(root, 'settings.json'), JSON.stringify({ ...legacy, ...appearance }))

@@ -13,8 +13,8 @@ const TOOLS: CanvasToolName[] = [
 const words = (text: string) => text.trim().split(/\s+/).length
 
 describe('tutor prompts', () => {
-  const socratic = systemPrompt('socratic', 'inkshell-canvas-2')
-  const partner = systemPrompt('partner', 'inkshell-canvas-2')
+  const socratic = systemPrompt('socratic', 'antigravity', 'inkshell-canvas-2')
+  const partner = systemPrompt('partner', 'antigravity', 'inkshell-canvas-2')
 
   it('keeps both prompts concise and shares the core between modes', () => {
     expect(words(socratic)).toBeLessThanOrEqual(700)
@@ -136,6 +136,13 @@ describe('tutor prompts', () => {
       expect(prompt).not.toContain('compact width')
       for (const tool of TOOLS) expect(prompt).toContain(tool)
     }
+  })
+
+  it('tells Claude to call its own tools, and changes nothing else', () => {
+    const claude = systemPrompt('socratic', 'claude', 'inkshell-canvas-2')
+    expect(claude).toContain('mcp__inkshell-canvas-2__canvas_*')
+    expect(claude).not.toMatch(/call_mcp_tool|ServerName|search_web/)
+    expect(claude.replace(/^Tools: .*?\. /m, '')).toBe(socratic.replace(/^Tools: .*?\. /m, ''))
   })
 
   it('provides concise guidance for all five canvas tools', () => {

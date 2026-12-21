@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { TurnActivity } from './activity'
+import { claude, envOf, findCommand } from './agent'
+import { AcpClient, tutorError } from './client'
+import { decidePermission } from './permissions'
+import { Tutor } from './tutor'
+import { startServer, type CanvasServer } from '../mcp/server'
+import { Sessions } from '../storage/sessions'
+
+/** `claude-agent-acp`, as far as Inkshell relies on it. It works in agent-cwd and is steered by files beside that. */
+const fake = `#!/usr/bin/env node
+const fs = require('node:fs')
+const send = body => console.log(JSON.stringify({ jsonrpc:'2.0', ...body }))
+const log = body => fs.appendFileSync('../calls', JSON.stringify(body)+'\\n')
+if (process.argv[2]) {
+  log({ login: process.argv.slice(2) })
+  if (fs.existsSync('../abandoned')) { fs.rmSync('../abandoned'); setInterval(()=>{}, 1000); return }
+  fs.rmSync('../signed-out', { force: true })
+  process.exit()
+}
+log({ key: process.env.ANTHROPIC_API_KEY ?? null, attachments: process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS })
+const broken = new Set()
+let count = 0
+const configOptions = [
+  {id:'fast',type:'boolean',currentValue:false},
+  {id:'model',currentValue:'default',options:[{name:'Default',value:'default'},{name:'Opus',value:'opus'}]},
+  {id:'effort',currentValue:'default',options:[{name:'Default',value:'default'},{name:'Low',value:'low'}]}
+]
+require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+  const {method,id,params} = JSON.parse(line)
+  log({ method, id: params?.sessionId, meta: params?._meta, set: params?.configId && [params.configId, params.value] })
+  if (method==='initialize') return send({id,result:{protocolVersion:1,agentCapabilities:{
+    promptCapabilities:{image:true},mcpCapabilities:{http:true},sessionCapabilities:{resume:{},close:{}},auth:{status:{}}}}})
+  if (method==='auth/status') return send({id,result:{state:fs.existsSync('../signed-out')?'unauthenticated':'authenticated'}})
+  if (method==='session/new') return send({id,result:{sessionId:'claude-'+ ++count,configOptions}})
+  if (method==='session/resume') { broken.delete(params.sessionId); return send({id,result:{configOptions}}) }
+  if (method==='session/set_config_option') {
+    configOptions.find(o=>o.id===params.configId).currentValue = params.value
+    return send({id,result:{configOptions}})
+  }
+  if (method==='session/prompt') {
+    const text = params.prompt[0].text
+    if (text.endsWith('break')) broken.add(params.sessionId)
+    if (broken.has(params.sessionId)) return send({id,error:{code:-32603,message:'Internal error'}})
+    send({method:'session/update',params:{sessionId:params.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Why?'}}}})
+    return send({id,result:{stopReason:'end_turn'}})
+  }
+  if (id != null) send({id,result:{}})
+})
+`
+
+let root: string
+let path: string
+let server: CanvasServer
+let client: AcpClient
+let tutor: Tutor | undefined
+const target = { key: 'one', id: null, mode: 'socratic' as const, model: 'default', effort: 'low' }
+const turn = (text: string, notebookId = 'one', sessionId: string | null = null) => ({
+  ...target,
+  activity: new TurnActivity(() => {}),
+  request: {
+    notebookId,
+    turnId: 'turn',
+    text,
+    pointing: null,
+    board: { marks: [], viewport: { x: 0, y: 0, width: 100, height: 100 } }
+  },
+  history: [],
+  sessionId,
+  signal: new AbortController().signal,
+  persist: async () => {},
+  dispatch: vi.fn(async () => ({ ok: false, code: 'notebook-closed', message: 'closed' }) as const),
+  text: () => {}
+})
+type Call = { method?: string; id?: string; meta?: Record<string, any>; set?: string[]; key?: string | null; login?: string[] }
+const calls = async (): Promise<Call[]> =>
+  (await readFile(join(root, 'calls'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line))
+const sessionCalls = async () =>
+  (await calls()).filter(({ method }) => /session\/(new|resume|close|prompt)/.test(method ?? '')).map(({ method, id }) => [method!.slice(8), id])
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'inkshell-claude-'))
+  path = join(root, 'claude-agent-acp')
+  await writeFile(path, fake, { mode: 0o755 })
+  vi.stubEnv('INKSHELL_CLAUDE_PATH', path)
+  vi.stubEnv('INKSHELL_AGY_PATH', '/nowhere/agy')
+  vi.stubEnv('ANTHROPIC_API_KEY', 'sk-private')
+  server = await startServer(async () => {
+    throw Error()
+  })
+  client = new AcpClient(claude, root, server, () => target, 2500)
+})
+afterEach(async () => {
+  await Promise.all([client.close(), tutor?.close()])
+  tutor = undefined
+  await server.close()
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true })
+})
+
+it('opens a session that can only draw and search, at the chosen thinking level, without the student’s API key', async () => {
+  expect(await client.check()).toEqual({ state: 'ready' })
+  const all = await calls()
+  expect(all[0]).toEqual({ key: null, attachments: '1' })
+  const { meta } = all.find(({ method }) => method === 'session/new')!
+  const name = /mcp__(.+?)__canvas_\*/.exec(meta!.systemPrompt)![1]
+  expect(meta!.claudeCode.options).toMatchObject({
+    tools: ['WebSearch'],
+    allowedTools: ['WebSearch', 'mcp__' + name],
+    settingSources: [],
+    strictMcpConfig: true,
+    title: 'Inkshell'
+  })
+  expect(all.flatMap(({ set }) => (set ? [set] : []))).toEqual([['effort', 'low']])
+})
+
+it('finds a command that only the login shell knows about', async () => {
+  const shell = join(root, 'shell')
+  await writeFile(shell, `#!/bin/sh\necho Welcome\nprintf "\\n%s" "/usr/bin:${root}"\n`, { mode: 0o755 })
+  vi.stubEnv('SHELL', shell)
+  vi.stubEnv('INKSHELL_CLAUDE_PATH', undefined)
+  const kind = { ...claude, command: 'only-here' }
+  await writeFile(join(root, kind.command), '', { mode: 0o755 })
+  expect(await findCommand(kind, false)).toBeUndefined()
+  expect(await findCommand(kind)).toBe(join(root, kind.command))
+  // Its own Node.js is beside it, and must win over an older one elsewhere.
+  expect(envOf(kind, join(root, kind.command)).PATH.split(':')[0]).toBe(root)
+})
+
+it('notices before the first message that nobody is signed in, and signs in from the card', async () => {
+  await writeFile(join(root, 'signed-out'), '')
+  expect(await client.check()).toEqual({ state: 'signed-out' })
+  await client.signIn()
+  await vi.waitFor(() => expect(client.status).toEqual({ state: 'ready' }), 5000)
+  expect((await calls()).find(({ login }) => login)).toEqual({ login: ['--cli', 'auth', 'login'] })
+})
+
+it('can start signing in over after the browser was closed', async () => {
+  await writeFile(join(root, 'signed-out'), '')
+  await writeFile(join(root, 'abandoned'), '')
+  await client.signIn()
+  await vi.waitFor(async () => expect((await calls()).filter(({ login }) => login)).toHaveLength(1), 5000)
+  expect(client.status).toEqual({ state: 'signing-in' })
+  await client.signIn()
+  await vi.waitFor(() => expect(client.status).toEqual({ state: 'ready' }), 5000)
+})
+
+it('keeps one session open and resumes a notebook on return', async () => {
+  await client.run(turn('hi'))
+  await client.run(turn('hi', 'two'))
+  await client.run(turn('hi', 'one', 'claude-1'))
+  expect(await sessionCalls()).toEqual([
+    ['new', undefined], ['prompt', 'claude-1'],
+    ['close', 'claude-1'], ['new', undefined], ['prompt', 'claude-2'],
+    ['close', 'claude-2'], ['resume', 'claude-1'], ['prompt', 'claude-1']
+  ])
+})
+
+it('reopens the conversation after its session breaks', async () => {
+  await expect(client.run(turn('break'))).rejects.toThrow('Internal error')
+  expect((await client.run(turn('again', 'one', 'claude-1'))).text).toBe('Why?')
+  expect((await sessionCalls()).slice(-3)).toEqual([['close', 'claude-1'], ['resume', 'claude-1'], ['prompt', 'claude-1']])
+})
+
+it('recognises a used-up plan', () => {
+  expect(tutorError(new Error('-32003 You’ve hit your session limit')).kind).toBe('limit')
+})
+
+it('refuses every tool Claude asks to use', () => {
+  const options = [{ kind: 'allow_once', optionId: 'yes' }, { kind: 'reject_once', optionId: 'no' }]
+  const toolCall = { toolCallId: '1', title: 'Bash', rawInput: { command: 'ls' }, _meta: { claudeCode: { toolName: 'Bash' } } }
+  expect(decidePermission({ toolCall, options }, 'inkshell-canvas-1')).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } })
+})
+
+it('shows what Claude is doing, but only on this canvas', () => {
+  const seen: unknown[] = []
+  const activity = new TurnActivity((next) => seen.push(next))
+  activity.sent(false, 'inkshell-canvas-2')
+  const call = (toolCallId: string, toolName: string, rawInput = {}) =>
+    activity.update({ sessionUpdate: 'tool_call', toolCallId, title: toolName, rawInput, _meta: { claudeCode: { toolName } } })
+  call('1', 'mcp__inkshell-canvas-1__canvas_remove')
+  call('2', 'mcp__inkshell-canvas-2__canvas_place', { label: 'RC curve', svg: '<svg/>' })
+  call('3', 'WebSearch', { query: 'private' })
+  call('4', 'mcp__inkshell-canvas-2__canvas_place', { label: 'Decay', content: '$e^{-t}$' })
+  expect(seen).toEqual([
+    { kind: 'thinking', about: null },
+    { kind: 'drawing', about: 'RC curve' },
+    { kind: 'searching', about: null },
+    { kind: 'writing-math', about: 'Decay' }
+  ])
+})
+
+it('uses the tutor that is installed until the student picks one', async () => {
+  const store = new Sessions(root, async () => {})
+  await store.init()
+  tutor = new Tutor(root, server, store)
+  expect(await tutor.check()).toEqual({ state: 'ready', provider: 'claude' })
+  expect(store.settings.value.provider).toBeUndefined()
+  await tutor.choose('antigravity')
+  expect(tutor.status).toEqual({ state: 'missing', provider: 'antigravity' })
+  // A turn that starts now must not be given the other tutor's conversation.
+  await store.setSession(store.current, 'claude-1', 'claude')
+  expect(store.lastSession('claude').id).toBe('claude-1')
+  expect(store.lastSession('antigravity').id).toBeNull()
+})
+
+it('leaves no process behind when the student switches during the first check', async () => {
+  const store = new Sessions(root, async () => {})
+  await store.init()
+  await store.settings.update({ provider: 'claude' })
+  tutor = new Tutor(root, server, store)
+  const checking = tutor.check()
+  const { claude: left } = (tutor as unknown as { clients: { claude: { child?: unknown } } }).clients
+  await vi.waitFor(() => expect(left.child).toBeDefined(), 5000)
+  await Promise.all([tutor.choose('antigravity'), checking])
+  await vi.waitFor(() => expect(left.child).toBeUndefined(), 5000)
+})

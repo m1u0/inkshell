@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { EVENT, INVOKE, REPLY } from '../shared/channels'
 import type { CanvasRequest, InkshellApi } from '../shared/types'
 import type { Sessions } from './storage/sessions'
-import type { AcpClient } from './acp/client'
+import type { Tutor } from './acp/tutor'
 import { installIpc, type Bridge } from './ipc'
 
 const electron = vi.hoisted(() => ({
@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
   web.removeAllListeners()
-  bridge = installIpc(store as unknown as Sessions, client as unknown as AcpClient)
+  bridge = installIpc(store as unknown as Sessions, client as unknown as Tutor)
   bridge.attach(web as unknown as Electron.WebContents)
 })
 afterEach(async () => {

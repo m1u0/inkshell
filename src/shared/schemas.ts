@@ -69,6 +69,8 @@ export const pointingSchema = z.object({
   path: z.array(pointSchema).min(3).max(400)
 })
 
+export const providerSchema = z.enum(['antigravity', 'claude'])
+
 export const notebookIdSchema = z.uuid()
 
 export const turnRequestSchema = z.object({

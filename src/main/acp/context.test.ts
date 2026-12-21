@@ -62,7 +62,7 @@ it('expands a tiny edit to the whole line, fades old work and periodically refre
 })
 it('sends no image for unchanged work, except a pointed close-up', async () => {
   const dispatch = vi.fn()
-  const { blocks } = await promptBlocks(server, request, [], memory, dispatch)
+  const { blocks } = await promptBlocks('antigravity', server, request, [], memory, dispatch)
   expect(dispatch).not.toHaveBeenCalled()
   expect(blocks).toHaveLength(1)
   const pointing = {
@@ -79,7 +79,7 @@ it('sends no image for unchanged work, except a pointed close-up', async () => {
     board: request.board,
     image: { area: pointing.bounds, width: 36, height: 28, data: new Uint8Array([42]) }
   })
-  const pointed = await promptBlocks(server, { ...request, pointing }, [], memory, dispatch)
+  const pointed = await promptBlocks('antigravity', server, { ...request, pointing }, [], memory, dispatch)
   expect(pointed.blocks[0]).toMatchObject({
     text: expect.stringContaining('Image 1 close-up [152,99,18,14] 36x28 px. x=152+u*18/36 y=99+v*14/28')
   })
@@ -92,7 +92,7 @@ it('uses captured versions and never credits ink outside the crop or a failed ca
     viewport,
     marks: [...old, { ...mark('minus', 190, 103), version: 2 }, mark('late', 1050, 300)]
   }
-  const result = await promptBlocks(server, { ...request, board }, [], memory, async (command) => {
+  const result = await promptBlocks('antigravity', server, { ...request, board }, [], memory, async (command) => {
     if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
     return {
       ok: true,
@@ -103,7 +103,7 @@ it('uses captured versions and never credits ink outside the crop or a failed ca
   })
   expect(result.seen.get('minus')?.version).toBe(2)
   expect(result.seen.has('late')).toBe(false)
-  const failed = await promptBlocks(server, { ...request, board }, [], memory, async () => ({
+  const failed = await promptBlocks('antigravity', server, { ...request, board }, [], memory, async () => ({
     ok: false,
     code: 'notebook-closed',
     message: 'closed'
@@ -121,6 +121,7 @@ it('keeps the circled image last and supplies the exact mapping for each image',
     ] as [number, number][]
   }
   const { blocks } = await promptBlocks(
+    'antigravity',
     server,
     { ...request, pointing },
     [],
@@ -146,7 +147,7 @@ it('keeps the circled image last and supplies the exact mapping for each image',
 })
 it('records an erasure during capture and leaves the original memory intact until success', async () => {
   const board = { viewport, marks: [...old, mark('minus', 190, 103)] }
-  const result = await promptBlocks(server, { ...request, board }, [], memory, async (command) => {
+  const result = await promptBlocks('antigravity', server, { ...request, board }, [], memory, async (command) => {
     if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
     return {
       ok: true,
@@ -167,6 +168,7 @@ it('describes a dragged group once and captures only a meaningful new juxtaposit
   })
   const dispatch = vi.fn()
   const moved = await promptBlocks(
+    'antigravity',
     server,
     { ...request, board: drag(410, 120) },
     [],
@@ -192,6 +194,7 @@ it('reports the new bounds of a tutor drawing after a drag', async () => {
   }
   const moved = { ...circuit, bounds: { ...circuit.bounds, x: 450 }, version: 2 }
   const { blocks } = await promptBlocks(
+    'antigravity',
     server,
     { ...request, board: { viewport, marks: [moved] } },
     [],
@@ -215,14 +218,14 @@ it('keeps the last edited line sharp and revisits only the detail missing from a
       image: { area, width: Math.round(area.width * scale), height: Math.round(area.height * scale), data: new Uint8Array() }
     }
   })
-  const first = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [] }, capture)
+  const first = await promptBlocks('antigravity', server, { ...request, board }, [], { ...memory, marks: [] }, capture)
   expect(first.blocks).toHaveLength(5)
   expect(first.blocks[0]).toMatchObject({ text: expect.stringContaining('New [2000,0,18,14]') })
   expect([...first.seen.keys()].sort()).toEqual(['a', 'c', 'd', 'last'])
-  const next = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [...first.seen.values()] }, capture)
+  const next = await promptBlocks('antigravity', server, { ...request, board }, [], { ...memory, marks: [...first.seen.values()] }, capture)
   expect(next.seen.size).toBe(5)
   expect(next.blocks[0]).toMatchObject({ text: expect.stringContaining('New [2000,0,18,14]') })
-  const final = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [...next.seen.values()] }, capture)
+  const final = await promptBlocks('antigravity', server, { ...request, board }, [], { ...memory, marks: [...next.seen.values()] }, capture)
   expect(final.blocks).toHaveLength(1)
 })
 
@@ -252,7 +255,7 @@ it('recognizes a same-version lasso drop and leaves it at full opacity on an ove
 
 it('reconciles an empty successful capture without claiming capture failed', async () => {
   const board = { viewport, marks: [...old, mark('gone', 190, 103)] }
-  const result = await promptBlocks(server, { ...request, board }, [], memory, async () => ({
+  const result = await promptBlocks('antigravity', server, { ...request, board }, [], memory, async () => ({
     ok: true, type: 'capture', board: { viewport, marks: old.slice(-1) }, image: null
   }))
   expect([...result.seen.keys()]).toEqual(['d'])
@@ -270,7 +273,7 @@ it('does not retry a single long stroke forever or mark the adjacent fine ink se
   const long = { ...mark('long', 0, 0, 2), bounds: { x: 0, y: 0, width: 5000, height: 10 } }
   const marks = [mark('fine', 0, 0), mark('b', 0, 1500), mark('c', 0, 3000), long]
   const board = { viewport, marks }
-  const result = await promptBlocks(server, { ...request, board }, [], { ...memory, marks: [] }, async (command) => {
+  const result = await promptBlocks('antigravity', server, { ...request, board }, [], { ...memory, marks: [] }, async (command) => {
     if (command.type !== 'capture' || typeof command.area === 'string') throw Error()
     const area = command.area
     const scale = Math.min(2, command.maxEdge! / Math.max(area.width, area.height))
@@ -289,7 +292,7 @@ it('pins one live problem verbatim across recovery, even when it is offscreen or
   const history = Array.from({ length: 25 }, (_, i) => ({ author: 'student' as const, text: '', id: String(i), createdAt: i }))
   const send = async (marks: BoardMark[]) => {
     const board = { viewport, activeProblemId: 'p1', marks }
-    const { blocks } = await promptBlocks(server, { ...request, board }, history, { ...memory, age: -1 },
+    const { blocks } = await promptBlocks('antigravity', server, { ...request, board }, history, { ...memory, age: -1 },
       async () => ({ ok: false, code: 'notebook-closed', message: 'closed' }))
     if (!blocks[0] || !('text' in blocks[0])) throw Error('Missing canvas header')
     return blocks[0].text
@@ -309,10 +312,10 @@ it('a silent lasso check points without granting erase permission and frames the
   }
   expect(selectedInk({ ...request, pointing, text: '' })).toEqual([])
   expect(selectedInk({ ...request, pointing, text: 'Erase selection' })).toEqual([old[0]])
-  const pointed = await promptBlocks(server, { ...request, pointing, text: '' }, [], memory, async () => ({
+  const pointed = await promptBlocks('antigravity', server, { ...request, pointing, text: '' }, [], memory, async () => ({
     ok: true, type: 'capture', board: request.board, image: { area: pointing.bounds, width: 36, height: 28, data: new Uint8Array([1]) }
   }))
   expect(pointed.blocks[0]).toMatchObject({ text: expect.stringContaining('[Student]\n[Silent board check] Address the circled area.') })
-  const unpointed = await promptBlocks(server, { ...request, pointing: null, text: '' }, [], memory, vi.fn())
+  const unpointed = await promptBlocks('antigravity', server, { ...request, pointing: null, text: '' }, [], memory, vi.fn())
   expect(unpointed.blocks[0]).toMatchObject({ text: expect.stringContaining('[Student]\n[Silent board check] Review the new handwriting.') })
 })

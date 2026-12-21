@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { expect, test } from './desk'
 
 test('the tutor can erase only explicitly selected ink and one undo restores it', async ({ desk }) => {
@@ -113,9 +113,26 @@ test('dictated words wait for Return, like typed ones', async ({ desk }) => {
   await expect(desk.page.locator('.message')).toContainText('What is')
 })
 
-test('without Antigravity the card says so and the board still works', async ({ desk }) => {
+test('Claude Code tutors when it is the one installed, and the next launch resumes its conversation', async ({ desk }) => {
+  const claude = resolve('tests/e2e/fake-claude.mjs')
+  await desk.launch('/nowhere/agy', claude)
+  await desk.draw([600, 300], [720, 300])
+  await desk.say('Is this right?')
+  await expect(desk.page.locator('.message')).toContainText('Claude new. I was given 1 image. What is')
+  await desk.app.close()
+  expect((await desk.saved()).map((element) => element.customData?.inkshell?.kind)).toContain('highlight')
+
+  await desk.launch('/nowhere/agy', claude)
+  await desk.say('And now?')
+  await expect(desk.page.locator('.message').last()).toContainText('Claude resumed')
+})
+
+test('without a tutor the card says so and the board still works', async ({ desk }) => {
   await desk.launch('/nowhere/agy')
   await expect(desk.page.getByRole('button', { name: 'Get Antigravity' })).toBeVisible()
+  await expect(desk.page.getByRole('button', { name: 'Get Claude Code' })).toBeVisible()
+  await desk.type('Hello')
+  await expect(desk.page.getByRole('button', { name: 'Send' })).toHaveAttribute('data-ready', 'false')
   await desk.draw([600, 300], [720, 300])
   await desk.app.close()
   expect(await desk.savedInk()).toHaveLength(1)

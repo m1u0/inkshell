@@ -1,9 +1,9 @@
-import type { Activity, CanvasRequest, CanvasResult, InkshellApi, Message, Notebook, NotebookSummary, Settings, TutorErrorKind, TutorEvent, TutorStatus } from '../../shared/types'
+import type { Activity, CanvasRequest, CanvasResult, InkshellApi, Message, Notebook, NotebookSummary, Settings, TutorErrorKind, TutorEvent, TutorState, TutorStatus } from '../../shared/types'
 import { notebooks as fixtures, REPLIES } from './fixture'
 
 /**
  * A stand-in for main and the tutor, for working on the interface in a plain browser.
- * ?notebook=rc|long|eig|four|blank  ?status=missing|signed-out|signing-in|broken  ?fail=offline|limit|…  ?delay=ms
+ * ?notebook=rc|long|eig|four|blank  ?status=missing|signed-out|signing-in|broken  ?provider=claude  ?fail=offline|limit|…  ?delay=ms
  */
 const query = new URLSearchParams(location.search)
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -30,8 +30,9 @@ export function installMock(): void {
   let settings: Settings = { theme: 'system', cursor: 'dot', card: null }
   let cancelled = ''
 
-  let status = { state: query.get('status') ?? 'ready', detail: 'agy 1.2.0 is older than 1.5' } as TutorStatus
-  const setStatus = (next: TutorStatus) => statuses.emit((status = next))
+  const provider = query.get('provider') === 'claude' ? 'claude' : 'antigravity'
+  let status = { provider, state: query.get('status') ?? 'ready', detail: 'agy 1.2.0 is older than 1.5' } as TutorStatus
+  const setStatus = (next: TutorState) => statuses.emit((status = { ...next, provider }))
 
   const list = () => [...books.values()].sort((a, b) => b.updatedAt - a.updatedAt).map(({ scene: _, scroll: __, messages: ___, activeTurn: ____, ...summary }) => summary)
   const tell = () => changed.emit(list())

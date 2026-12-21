@@ -15,7 +15,8 @@ const canvasArgs = z.object({
 })
 
 const permission = z.object({
-  toolCall: z.object({ name: z.string(), args: z.unknown(), rawInput: z.unknown().optional() }),
+  // Only agy names its tools here. Claude's are allowed by name when its session opens, so anything it asks for is refused.
+  toolCall: z.object({ name: z.string().optional(), args: z.unknown().optional(), rawInput: z.unknown().optional() }),
   options: z.array(z.object({ kind: z.string(), optionId: z.string() }))
 })
 

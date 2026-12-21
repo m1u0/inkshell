@@ -21,7 +21,7 @@ function fields(value: unknown): Record<string, unknown> {
 }
 
 function toolKind(name: unknown) {
-  if (name === 'search_web') return 'searching'
+  if (name === 'search_web' || name === 'WebSearch') return 'searching'
   if (typeof name === 'string' && Object.hasOwn(kinds, name)) return kinds[name as CanvasToolName]
 }
 
@@ -91,16 +91,21 @@ export class TurnActivity {
     const raw = fields(call.rawInput)
     const server = args.ServerName ?? raw.ServerName
     if (server && server !== this.server) return
+    // Claude Code names every tool in one place, with its server.
+    const full = fields(fields(call._meta).claudeCode).toolName
+    const [, owner, bare] = /^mcp__(.+?)__(.+)$/.exec(String(full)) ?? []
+    if (owner && owner !== this.server) return
     const title = typeof call.title === 'string' ? call.title.replace(/^MCP Tool /, '') : ''
     const kind =
       toolKind(args.ToolName) ??
       toolKind(raw.ToolName) ??
       toolKind(call.name) ??
+      toolKind(bare ?? full) ??
       toolKind(title) ??
       previous?.activity.kind
     if (!kind) return
     const label = fields(args.Arguments).label ?? fields(raw.Arguments).label ?? args.label ?? raw.label
-    const details = fields(args.Arguments ?? raw.Arguments ?? args)
+    const details = fields(args.Arguments ?? raw.Arguments ?? call.args ?? raw)
     const activity = tool(kind === 'drawing' && details.content ? 'writing-math' : kind, label, previous?.activity)
     this.calls.set(id, { activity, received: previous?.received ?? false })
     this.show(activity)

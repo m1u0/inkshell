@@ -37,9 +37,11 @@ import type {
   CanvasResult,
   Message,
   Png,
+  Provider,
   Rect,
   TurnRequest
 } from '../../shared/types'
+import { canvasName } from './prompts'
 import { chooseCrops, contains, DETAIL_PIXELS, diffBoard, objects, writingGroups, type Changes, type Crop } from './vision'
 
 export type TutorMode = 'socratic' | 'partner'
@@ -192,6 +194,7 @@ export function recordCapture(
 }
 
 export async function promptBlocks(
+  provider: Provider,
   server: string,
   request: TurnRequest,
   history: Message[],
@@ -242,7 +245,7 @@ export async function promptBlocks(
   const text =
     (transcript ? 'Prior conversation (for context only)\n' + transcript + '\n\n' : '') +
     header +
-    `\nCurrent canvas: use ServerName="${server}" exactly, even if earlier calls failed.` +
+    '\nCurrent canvas: use ' + canvasName[provider](server) + ' exactly, even if earlier calls failed.' +
     '\n\n[Student]\n' +
     (request.text || (pointing ? '[Silent board check] Address the circled area.' : '[Silent board check] Review the new handwriting.'))
   const blocks = [

@@ -1,0 +1,166 @@
+import { spawn } from 'node:child_process'
+import { constants } from 'node:fs'
+import { access, mkdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import type { Provider } from '../../shared/types'
+import { prepareProfile } from './permissions'
+
+/** How to run a tutor. Each is a command that speaks ACP on stdio; this is all that differs between them. */
+export interface AgentKind {
+  provider: Provider
+  command: string
+  /** Names another executable. For tests. */
+  override: string
+  /** Creates what it needs on disk. */
+  prepare(root: string): Promise<{ cwd: string; serve: string[]; login: string[] }>
+  env?: NodeJS.ProcessEnv
+  /** Sent with every new or resumed session. */
+  meta(systemPrompt: string, server: string): Record<string, unknown>
+  /** What it calls its thinking level. */
+  thinking: string
+  /** Every open session costs a process of its own, so only the notebook in use keeps one. */
+  isHeavy?: boolean
+}
+
+export const antigravity: AgentKind = {
+  provider: 'antigravity',
+  command: 'agy',
+  override: 'INKSHELL_AGY_PATH',
+  async prepare(root) {
+    const { cwd, profile } = await prepareProfile(root)
+    return {
+      cwd,
+      serve: [
+        'acp',
+        '--stdio',
+        '--sandbox',
+        '--disable-telemetry',
+        '--include-default-customizations=false',
+        '--gemini-dir=' + profile,
+        '--agent=inkshell'
+      ],
+      login: ['acp', '--login', '--gemini-dir=' + profile]
+    }
+  },
+  meta: (systemPrompt) => ({ antigravity: { systemPrompt: { append: systemPrompt } } }),
+  thinking: 'thought_level'
+}
+
+/** Claude Code, through the ACP adapter that other editors use too. It brings its own copy of Claude Code. */
+export const claude: AgentKind = {
+  provider: 'claude',
+  command: 'claude-agent-acp',
+  override: 'INKSHELL_CLAUDE_PATH',
+  async prepare(root) {
+    const cwd = join(root, 'agent-cwd')
+    await mkdir(cwd, { recursive: true, mode: 0o700 })
+    return { cwd, serve: [], login: ['--cli', 'auth', 'login'] }
+  },
+  env: {
+    // A key left in the environment would be billed instead of the account the student signed in with.
+    ANTHROPIC_API_KEY: undefined,
+    // Set when Inkshell itself is started from Claude Code.
+    CLAUDECODE: undefined,
+    // Its notes about other work have no place in a lesson, nor the reverse.
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    // Without this, "@/some/file" in the student's words would put that file in front of the model.
+    CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
+    // It would silently try ten times, for minutes, before saying that the Mac is offline.
+    CLAUDE_CODE_MAX_RETRIES: '3',
+    // The canvas tools are few and always needed. Never make it look them up first.
+    ENABLE_TOOL_SEARCH: 'false'
+  },
+  meta: (systemPrompt, server) => ({
+    systemPrompt,
+    claudeCode: {
+      options: {
+        // A tutor, not a coding agent: it has no other tools, and asking for one is refused.
+        tools: ['WebSearch'],
+        allowedTools: ['WebSearch', 'mcp__' + server],
+        // Nothing from the student's own setup: no CLAUDE.md, hooks, plugins or other servers.
+        settingSources: [],
+        strictMcpConfig: true,
+        // Without a name it would ask a model for one, and Inkshell never shows it.
+        title: 'Inkshell',
+        // Otherwise a resumed conversation keeps its first prompt, and with it the old tutor mode.
+        extraArgs: { 'system-prompt-snapshot': 'off' }
+      }
+    }
+  }),
+  thinking: 'effort',
+  isHeavy: true
+}
+
+const directories = new Set(
+  [
+    ...(process.env.PATH ?? '').split(delimiter),
+    join(homedir(), '.local/bin'),
+    join(homedir(), 'bin'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    '/usr/bin',
+    '/bin',
+    '/usr/sbin',
+    '/sbin'
+  ].filter((path) => path.startsWith('/'))
+)
+
+/** An app opened from the Finder is not told where nvm and the like keep their commands. The student's shell knows. */
+let asked: Promise<void> | undefined
+let askedAt = 0
+function askShell() {
+  // Both tutors want the answer, but a while later Node.js may have been installed.
+  if (asked && Date.now() - askedAt < 10_000) return asked
+  askedAt = Date.now()
+  return (asked = new Promise((resolve) => {
+    const shell = spawn(process.env.SHELL || '/bin/zsh', ['-ilc', 'printf "\\n%s" "$PATH"'], {
+      detached: true,
+      stdio: ['ignore', 'pipe', 'ignore']
+    })
+    let output = ''
+    const done = () => {
+      clearTimeout(timer)
+      for (const path of output.split('\n').at(-1)!.split(delimiter)) if (path.startsWith('/')) directories.add(path)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      // With all it started, which could otherwise hold its output open for good.
+      try {
+        process.kill(-shell.pid!, 'SIGKILL')
+      } catch {
+        /* What still runs has left the group. */
+      }
+      done()
+    }, 5000)
+    shell.stdout.on('data', (data) => (output += data))
+    shell.once('error', done)
+    shell.once('close', done)
+  }))
+}
+
+/** What is beside the command comes first. An npm command needs the Node.js it was installed with, not an older one elsewhere. */
+export const envOf = ({ env }: AgentKind, path: string) => ({
+  ...process.env,
+  ...env,
+  PATH: [dirname(path), ...directories].join(delimiter)
+})
+
+/** `isThorough` also looks where only the student's shell would, which takes a moment. */
+export async function findCommand({ command, override }: AgentKind, isThorough = true) {
+  const named = process.env[override]
+  const search = async () => {
+    for (const path of named ? [named] : [...directories].map((dir) => join(dir, command))) {
+      try {
+        await access(path, constants.X_OK)
+        return path
+      } catch {
+        /* search remaining paths */
+      }
+    }
+  }
+  const path = await search()
+  if (path || named || !isThorough) return path
+  await askShell()
+  return search()
+}

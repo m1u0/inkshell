@@ -21,8 +21,8 @@ export class Desk {
   page!: Page
   constructor(readonly data: string) {}
 
-  async launch(agy = resolve('tests/e2e/fake-agy.mjs')) {
-    this.app = await _electron.launch({ args: ['.'], colorScheme: 'no-preference', env: { ...(process.env as Record<string, string>), INKSHELL_DATA_DIR: this.data, INKSHELL_AGY_PATH: agy } })
+  async launch(agy = resolve('tests/e2e/fake-agy.mjs'), claude = '/nowhere/claude') {
+    this.app = await _electron.launch({ args: ['.'], colorScheme: 'no-preference', env: { ...(process.env as Record<string, string>), INKSHELL_DATA_DIR: this.data, INKSHELL_AGY_PATH: agy, INKSHELL_CLAUDE_PATH: claude } })
     this.page = await this.app.firstWindow()
     // Only the test's pen may touch the board. macOS reports the real cursor even where it rests, so the window goes beside it.
     await this.app.evaluate(({ BrowserWindow, screen }) => {

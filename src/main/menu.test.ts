@@ -3,7 +3,7 @@ import { BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { installMenu } from './menu'
 import type { Sessions } from './storage/sessions'
 import type { Bridge } from './ipc'
-import type { AcpClient } from './acp/client'
+import type { Tutor } from './acp/tutor'
 
 const app = vi.hoisted(() => ({ isPackaged: true }))
 vi.mock('electron', () => ({
@@ -12,14 +12,21 @@ vi.mock('electron', () => ({
   Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() }
 }))
 
+const tutor = {
+  provider: 'claude',
+  config: [{ id: 'model', currentValue: 'default', options: ['default', 'opus'].map((value) => ({ value, name: value })) }],
+  choose: vi.fn(async () => {}),
+  warm: vi.fn()
+}
+
 function buildMenu(label: string, isPackaged = true) {
   app.isPackaged = isPackaged
   const activate = vi.fn()
   const action = vi.fn()
   installMenu(
-    { settings: { value: {} } } as Sessions,
+    { settings: { value: {}, choice: () => ({ model: 'opus', effort: 'low' }) } } as unknown as Sessions,
     { action } as unknown as Bridge,
-    {} as AcpClient,
+    tutor as unknown as Tutor,
     activate
   )
   const template = vi.mocked(Menu.buildFromTemplate).mock.lastCall![0]
@@ -56,4 +63,13 @@ it.each([true, false])('puts Expand Conversation first in View (packaged: %s)', 
   expect(action).not.toHaveBeenCalled()
   click()
   expect(action.mock.calls).toEqual([['conversation']])
+})
+
+it('offers both providers and the models of the current one', () => {
+  const { menu } = buildMenu('Tutor')
+  const items = (label: string) => menu.find((item) => item.label === label)!.submenu as MenuItemConstructorOptions[]
+  expect(items('Provider').map(({ label, checked }) => [label, checked])).toEqual([['Antigravity', false], ['Claude Code', true]])
+  expect(items('Model').map(({ label, checked }) => [label, checked])).toEqual([['default', false], ['opus', true]])
+  ;(items('Provider')[0]!.click as () => void)()
+  expect(tutor.choose).toHaveBeenCalledWith('antigravity')
 })

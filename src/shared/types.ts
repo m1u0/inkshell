@@ -74,17 +74,21 @@ export interface Notebook extends NotebookSummary {
 
 // ---- Tutor
 
+/** The program on this Mac that runs the tutor. */
+export type Provider = z.infer<typeof s.providerSchema>
+
 /** Whether the tutor can be reached at all. Drives the setup card. */
-export type TutorStatus =
+export type TutorState =
   | { state: 'checking' }
   | { state: 'ready' }
-  /** The `agy` command is not installed. */
+  /** Its command is not installed. */
   | { state: 'missing' }
   /** Installed, but too old or it failed to start. `detail` is a short technical reason. */
   | { state: 'broken'; detail: string }
   | { state: 'signed-out' }
   /** The browser is open for sign-in. */
   | { state: 'signing-in' }
+export type TutorStatus = TutorState & { provider: Provider }
 
 export type TutorErrorKind =
   | 'offline'
@@ -170,7 +174,7 @@ export interface InkshellApi {
     status(): Promise<TutorStatus>
     /** Runs the checks again. */
     recheck(): Promise<TutorStatus>
-    /** Starts `agy acp --login`. Progress arrives through onStatus. */
+    /** Starts the provider's own login. Progress arrives through onStatus. */
     signIn(): Promise<void>
     onStatus(listener: (status: TutorStatus) => void): Unsubscribe
     /** Resolves once the student's message is saved and the turn is on its way. Rejects if this notebook is busy. */

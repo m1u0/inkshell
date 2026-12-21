@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join, parse } from 'node:path'
 import { z } from 'zod'
-import { notebookIdSchema, previewSchema, sceneSchema, scrollSchema } from '../../shared/schemas'
-import type { Message, Notebook, NotebookSummary, RenameNotebook, SaveNotebook } from '../../shared/types'
+import { notebookIdSchema, previewSchema, providerSchema, sceneSchema, scrollSchema } from '../../shared/schemas'
+import type { Message, Notebook, NotebookSummary, Provider, RenameNotebook, SaveNotebook } from '../../shared/types'
 import { memorySchema, seenInk, type Memory } from '../acp/context'
 import { Settings, atomicWrite, readJson } from './settings'
 
@@ -15,6 +15,8 @@ const metaSchema = z.object({
   updatedAt: z.number(),
   preview: previewSchema.nullable().default(null),
   acpSessionId: z.string().nullable().default(null),
+  /** Whose session that is. No other provider can resume it. */
+  provider: providerSchema.default('antigravity'),
   scroll: scrollSchema.default({ x: 0, y: 0 })
 })
 type Meta = z.infer<typeof metaSchema>
@@ -147,7 +149,8 @@ export class Sessions {
       'updatedAt',
       'preview',
       'scroll',
-      'acpSessionId'
+      'acpSessionId',
+      'provider'
     ] as const) {
       const field = metaSchema.shape[key].safeParse(value[key])
       if (field.success) Object.assign(recovered, { [key]: field.data })
@@ -284,6 +287,10 @@ export class Sessions {
     })
   }
 
+  private sessionOf({ acpSessionId, provider }: Meta, wanted: Provider) {
+    return provider === wanted ? acpSessionId : null
+  }
+
   append(id: string, message: Message, memory?: Memory) {
     return this.queue(async () => {
       const meta = this.get(id)
@@ -305,20 +312,21 @@ export class Sessions {
         memory && atomicWrite(this.path(id, 'seen.json'), JSON.stringify(memory)).catch(console.error)
       ])
       return {
-        sessionId: meta.acpSessionId,
+        sessionFor: (provider: Provider) => this.sessionOf(meta, provider),
         history: messages.filter((m) => m.id !== message.id),
         memory: observations ? memorySchema.safeParse(observations).data : undefined
       }
     })
   }
 
-  get lastSession() {
-    const { mode, model, effort } = this.settings.value
-    return { key: this.current, id: this.get(this.current).acpSessionId, mode, model, effort }
+  /** What to have ready before the student says anything. */
+  lastSession(provider: Provider) {
+    const id = this.sessionOf(this.get(this.current), provider)
+    return { key: this.current, id, mode: this.settings.value.mode, ...this.settings.choice(provider) }
   }
 
-  setSession(id: string, acpSessionId: string) {
-    return this.queue(() => this.commit({ ...this.get(id), acpSessionId }, false))
+  setSession(id: string, acpSessionId: string, provider: Provider) {
+    return this.queue(() => this.commit({ ...this.get(id), acpSessionId, provider }, false))
   }
 
   remove(id: string) {

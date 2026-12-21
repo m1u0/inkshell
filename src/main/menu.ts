@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions as Item } from 'electron'
-import type { MenuAction } from '../shared/types'
+import type { MenuAction, Provider } from '../shared/types'
 import type { Bridge } from './ipc'
-import type { AcpClient, Config } from './acp/client'
+import type { Tutor } from './acp/tutor'
 import type { Sessions } from './storage/sessions'
 import { atomicWrite } from './storage/settings'
 
@@ -25,8 +25,7 @@ async function exportBoard(store: Sessions, bridge: Bridge, format: 'png' | 'exc
   await atomicWrite(result.filePath, response.image.data)
 }
 
-export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, activate: () => void) {
-  let config: Config = []
+export function installMenu(store: Sessions, bridge: Bridge, tutor: Tutor, activate: () => void) {
   const separator: Item = { type: 'separator' }
   const action = (label: string, name: MenuAction, accelerator?: string): Item => ({
     label,
@@ -48,27 +47,29 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
 
   function build() {
     const prefs = store.settings.value
-    const radio = (
-      field: 'model' | 'effort' | 'mode',
-      value: string,
-      label: string,
-      current: string
-    ): Item => ({
+    const radio = (label: string, checked: boolean, choose: () => Promise<unknown>): Item => ({
       label,
       type: 'radio',
-      checked: current === value,
+      checked,
       click: () => {
-        void store.settings.update({ [field]: value }).catch(console.error)
+        void choose().catch(console.error)
         build()
-        void client.warm()
+        void tutor.warm()
       }
     })
-    function choices(field: 'model' | 'effort', id: string) {
-      const option = config.find((c) => c.id === id)
-      const current = option?.options.some((o) => o.value === prefs[field])
-        ? prefs[field]
-        : option?.currentValue
-      return option?.options.map((o) => radio(field, o.value, o.name, current!)) ?? []
+    const provider = (value: Provider, label: string) =>
+      radio(label, tutor.provider === value, () => tutor.choose(value))
+    const mode = (value: typeof prefs.mode, label: string) =>
+      radio(label, prefs.mode === value, () => store.settings.update({ mode: value }))
+    function choices(field: 'model' | 'effort', ...ids: string[]) {
+      const option = tutor.config.find((c) => ids.includes(c.id))
+      const saved = store.settings.choice(tutor.provider)[field]
+      const current = option?.options.some((o) => o.value === saved) ? saved : option?.currentValue
+      return (
+        option?.options.map((o) =>
+          radio(o.name, o.value === current, () => store.settings.choose(tutor.provider, { [field]: o.value }))
+        ) ?? []
+      )
     }
     const template: Item[] = [
       {
@@ -136,20 +137,18 @@ export function installMenu(store: Sessions, bridge: Bridge, client: AcpClient, 
       {
         label: 'Tutor',
         submenu: [
-          radio('mode', 'socratic', 'Socratic', prefs.mode),
-          radio('mode', 'partner', 'Study Partner', prefs.mode),
+          mode('socratic', 'Socratic'),
+          mode('partner', 'Study Partner'),
           separator,
+          { label: 'Provider', submenu: [provider('antigravity', 'Antigravity'), provider('claude', 'Claude Code')] },
           { label: 'Model', submenu: choices('model', 'model') },
-          { label: 'Thinking Level', submenu: choices('effort', 'thought_level') }
+          { label: 'Thinking Level', submenu: choices('effort', 'thought_level', 'effort') }
         ]
       },
       { role: 'windowMenu', label: 'Window' }
     ]
     Menu.setApplicationMenu(Menu.buildFromTemplate(template))
   }
-  client.onConfig = (options) => {
-    config = options
-    build()
-  }
+  tutor.onConfig = build
   build()
 }

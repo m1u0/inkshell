@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { open, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { settingsSchema } from '../../shared/schemas'
+import type { Provider } from '../../shared/types'
+import { providerSchema, settingsSchema } from '../../shared/schemas'
 
 export async function atomicWrite(path: string, data: string | Uint8Array) {
   const tmp = path + '.' + randomUUID() + '.tmp'
@@ -36,8 +37,12 @@ const schema = z.object({
   card: settingsSchema.shape.card.catch(null),
   last: z.uuid().nullable().catch(null),
   mode: z.enum(['socratic', 'partner']).catch('socratic'),
+  /** Unset until the student picks one. Until then it is whichever is installed. */
+  provider: providerSchema.optional().catch(undefined),
+  /** For Antigravity, which came first. */
   model: z.string().catch('gemini-4-neon'),
   effort: z.string().catch('low'),
+  claude: z.object({ model: z.string(), effort: z.string() }).catch({ model: 'default', effort: 'low' }),
   bounds: z
     .object({ x: z.int(), y: z.int(), width: z.int().positive(), height: z.int().positive() })
     .optional()
@@ -65,6 +70,16 @@ export class Settings {
     this.writing = this.writing.then(save, save)
     return this.writing
   }
+
+  /** The model and thinking level are chosen for each provider. */
+  choice(provider: Provider) {
+    const { model, effort, claude } = this.value
+    return provider === 'claude' ? claude : { model, effort }
+  }
+  choose(provider: Provider, change: { model?: string; effort?: string }) {
+    return this.update(provider === 'claude' ? { claude: { ...this.value.claude, ...change } } : change)
+  }
+
   drain() {
     return this.writing
   }

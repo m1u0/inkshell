@@ -319,7 +319,7 @@ function Desk({ notebooks, notebook, status, pen, onPen, settings, onSettings, m
 
 /** The board is only in memory. Nothing matters more, so this stays on the card until it is solved. */
 const UnsavedNote = ({ onRetry }: { onRetry(): void }) => (
-  <CardNote action="Try again" onAction={onRetry}>
+  <CardNote actions={[{ label: 'Try again', press: onRetry }]}>
     I can’t save this notebook. Keep it open, and check that your Mac has free space.
   </CardNote>
 )
@@ -329,7 +329,7 @@ function noteFor({ error }: Conversation, status: TutorStatus, retry: () => void
   if (status.state !== 'ready' && status.state !== 'checking') return <OnboardingSheet status={status} />
   return (
     error && (
-      <CardNote action="Try again" onAction={retry}>
+      <CardNote actions={[{ label: 'Try again', press: retry }]}>
         {TROUBLE[error]}
       </CardNote>
     )
@@ -338,7 +338,7 @@ function noteFor({ error }: Conversation, status: TutorStatus, retry: () => void
 
 function useTutorStatus(): TutorStatus {
   const { tutor } = window.inkshell
-  const [status, setStatus] = useState<TutorStatus>({ state: 'checking' })
+  const [status, setStatus] = useState<TutorStatus>({ state: 'checking', provider: 'antigravity' })
   useEffect(() => {
     const stop = tutor.onStatus(setStatus)
     void tutor.status().then(setStatus)

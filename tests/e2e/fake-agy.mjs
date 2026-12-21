@@ -7,6 +7,8 @@ import { createInterface } from 'node:readline'
 
 const send = (body) => console.log(JSON.stringify({ jsonrpc: '2.0', ...body }))
 const servers = new Map()
+const isClaude = !!process.env.FAKE_CLAUDE
+const resumed = new Set()
 let sessions = 0
 
 // agy remembers registrations across session/close. The model uses the
@@ -18,7 +20,7 @@ function register(server, prompt) {
   const key = JSON.stringify(server)
   if (!configs.has(key)) configs.set(key, configs.size ? `${server.name}_${configs.size}` : server.name)
   const name = configs.get(key)
-  return prompt.includes(`ServerName="${name}"`) ? server : undefined
+  return prompt.includes(isClaude ? `mcp__${name}__canvas_*` : `ServerName="${name}"`) ? server : undefined
 }
 
 async function callTool(server, name, args) {
@@ -95,19 +97,23 @@ $$v_C(t) = V_0 e^{-t/(RC)}$$` : 'Find the roots of $x^2+5x+6=0$.',
       placement: 'below_work'
     })
   }
-  const text = `I was given ${images} image${images === 1 ? '' : 's'}${/^Circled/m.test(context) ? ' and something circled' : ''}. What is $x$?`
+  const from = isClaude ? `Claude ${resumed.has(sessionId) ? 'resumed' : 'new'}. ` : ''
+  const text = `${from}I was given ${images} image${images === 1 ? '' : 's'}${/^Circled/m.test(context) ? ' and something circled' : ''}. What is $x$?`
   for (const word of text.split(/(?<= )/)) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: word } })
 }
 
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, method, params } = JSON.parse(line)
   if (method === 'initialize') {
-    const agentCapabilities = { promptCapabilities: { image: true }, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } }
+    const agentCapabilities = { promptCapabilities: { image: true }, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} }, ...(isClaude && { auth: { status: {} } }) }
     return send({ id, result: { protocolVersion: 1, agentCapabilities } })
   }
+  if (method === 'auth/status') return send({ id, result: { state: 'authenticated' } })
   if (method === 'session/new' || method === 'session/resume') {
     const sessionId = params.sessionId ?? `fake-${++sessions}`
-    servers.set(sessionId, register(params.mcpServers[0], params._meta.antigravity.systemPrompt.append))
+    if (params.sessionId) resumed.add(sessionId)
+    const { systemPrompt } = isClaude ? params._meta : params._meta.antigravity
+    servers.set(sessionId, register(params.mcpServers[0], isClaude ? systemPrompt : systemPrompt.append))
     return send({ id, result: { sessionId, configOptions: [] } })
   }
   if (method === 'session/prompt') {

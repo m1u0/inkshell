@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { TurnActivity } from './activity'
 import { memorySchema } from './context'
+import { antigravity } from './agent'
 import { AcpClient, tutorError } from './client'
+import type { Tutor } from './tutor'
 import { startServer, type CanvasServer } from '../mcp/server'
 import { Sessions } from '../storage/sessions'
 import { Turns } from '../turns'
@@ -76,6 +78,9 @@ lines.on('line', async line=>{
 let root: string
 let server: CanvasServer
 let client: AcpClient
+/** Turns only ever sees a tutor, and here there is one kind. */
+const asTutor = (only: AcpClient) =>
+  ({ settled: async () => 'antigravity', run: (_provider, turn) => only.run(turn), close: () => only.close() }) as Partial<Tutor> as Tutor
 const last = () => ({
   key: 'book',
   id: null,
@@ -113,7 +118,7 @@ beforeEach(async () => {
   server = await startServer(async () => {
     throw Error()
   })
-  client = new AcpClient(root, server, last, 2500)
+  client = new AcpClient(antigravity, root, server, last, 2500)
 })
 afterEach(async () => {
   await client.close()
@@ -184,12 +189,12 @@ it('restores live activity on reopen even when only MCP announced the tool', asy
   const store = new Sessions(root, async () => {})
   await store.init()
   const notebookId = store.current
-  client = new AcpClient(root, server, () => store.lastSession, 2500)
+  client = new AcpClient(antigravity, root, server, () => store.lastSession('antigravity'), 2500)
   const events: TutorEvent[] = []
   let restored: Notebook['activeTurn'] = null
   const turns = new Turns(
     store,
-    client,
+    asTutor(client),
     async () => {
       restored = turns.withActive(await store.open(notebookId)).activeTurn
       return { ok: false, code: 'notebook-closed', message: 'closed' }
@@ -230,7 +235,7 @@ it('classifies sign-out and missing executables', async () => {
   expect(await client.check()).toEqual({ state: 'missing' })
 })
 it('times out a silent turn', async () => {
-  client = new AcpClient(root, server, last, 400)
+  client = new AcpClient(antigravity, root, server, last, 400)
   await expect(client.run(turn('timeout'))).rejects.toMatchObject({ kind: 'timeout' })
 })
 it('classifies quota and connectivity failures', () => {
@@ -260,7 +265,7 @@ it('configures Low before ready, then reuses that session without configuration 
 })
 it('prepares an existing notebook and shares its resume with a simultaneous send', async () => {
   let selected = { ...last(), id: 'original' }
-  client = new AcpClient(root, server, () => selected, 2500)
+  client = new AcpClient(antigravity, root, server, () => selected, 2500)
   await client.check()
   expect(await calls()).toContain('"method":"session/resume","sessionId":"original"')
   selected = { ...selected, key: 'second-book', id: 'second' }
@@ -344,6 +349,17 @@ it('waits for a starting child to exit before returning from close', async () =>
   await client.close()
   expect((await check).state).toBe('broken')
 })
+it('can be stopped while it is still being decided which tutor to use', async () => {
+  const store = new Sessions(root, async () => {})
+  await store.init()
+  const events: TutorEvent[] = []
+  const looking = { ...asTutor(client), settled: () => new Promise(() => {}) } as unknown as Tutor
+  const turns = new Turns(store, looking, vi.fn(), (value) => events.push(value))
+  await turns.send({ ...turn('pending').request, notebookId: store.current })
+  turns.cancel('turn')
+  await turns.stopAll()
+  expect(events.at(-1)?.type).toBe('cancelled')
+})
 it('releases the card immediately even if saving the student message is still pending', async () => {
   const store = new Sessions(root, async () => {})
   await store.init()
@@ -357,7 +373,7 @@ it('releases the card immediately even if saving the student message is still pe
     await gate
     return append(id, message)
   })
-  const turns = new Turns(store, client, vi.fn(), (value) => events.push(value))
+  const turns = new Turns(store, asTutor(client), vi.fn(), (value) => events.push(value))
   const pending = turns.send({ ...turn('pending').request, notebookId: store.current })
   turns.cancel('turn')
   expect(events.map((event) => event.type)).toEqual(['activity', 'cancelled'])

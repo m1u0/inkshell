@@ -9,14 +9,23 @@ Inkshell is for learning that benefits from visual back-and-forth, which text ch
 ## Design choices
 
 - **Electron:** Separates the sandboxed Excalidraw interface from the main process that handles the tutor and disk access.
-- **Antigravity CLI:** Runs the tutor through the Antigravity CLI on the Mac while the model runs in Google's cloud, with canvas tools and web search enabled, and no shell or local file access.
+- **Antigravity or Claude Code:** Runs the tutor through an agent you already use, over the [Agent Client Protocol](https://agentclientprotocol.com). It gets the canvas tools and web search, and no shell or local file access.
 - **Incremental board updates:** Sends only what changed on the board since the tutor last looked, avoiding resending the whole board on each turn.
 - **Local MCP tools:** Routes tutor drawing through local MCP tools to sanitize output and keep student work protected.
 - **Plain local files:** Stores notebooks as plain local files written to survive crashes, keeping storage simple instead of using a database.
 
 ## Setup
 
-Requires macOS, Node.js, and a signed-in Antigravity CLI. A pen tablet and a dictation tool are optional.
+1. **Install Inkshell.** Download the [latest release](https://github.com/m1u0/inkshell/releases/latest) for Macs with Apple silicon and drag it to Applications. It isn't notarized, so the first time, open it, then choose **Open Anyway** in System Settings → Privacy & Security.
+2. **Connect a tutor.** Set up either one, then open Inkshell and press **Sign in** if it asks.
+   - **Antigravity:** Install the [Antigravity CLI](https://antigravity.google/download).
+   - **Claude Code:** With Node.js 22 or later, run `npm install -g @agentclientprotocol/claude-agent-acp`.
+
+Inkshell uses whichever it finds. Switch between them, or change the model, in the **Tutor** menu. A pen tablet and a dictation tool are optional.
+
+## Development
+
+Requires macOS and Node.js.
 
 ```sh
 npm install          # install dependencies
@@ -25,5 +34,5 @@ npm run dev:mock     # run the interface in a browser with a mock tutor
 npm test             # run unit tests
 npm run test:e2e     # run end-to-end tests
 npm run build        # typecheck and build
-npm run package      # build the macOS app
+npm run package      # build the macOS app and disk image
 ```

@@ -1,6 +1,6 @@
 # Inkshell — v1 Design Document
 
-> **One-line summary:** A refined, native-feeling macOS study studio that pairs an edge-to-edge Excalidraw whiteboard with Gemini 4 Neon (via Antigravity ACP) as a Socratic tutor for electrical engineering, mathematics, and physics.
+> **One-line summary:** A refined, native-feeling macOS study studio that pairs an edge-to-edge Excalidraw whiteboard with Gemini 4 Neon (via Antigravity ACP) or Claude Code as a Socratic tutor for electrical engineering, mathematics, and physics.
 
 ---
 
@@ -33,7 +33,7 @@ Every feature must earn its place in v1. Anything that adds packaging fragility,
 |---|---|---|
 | **Whiteboard** | `@excalidraw/excalidraw` behind Inkshell's own top row: pen, eraser, lasso select, pan, undo, redo; three inks, three widths; 25–400% zoom on a dot grid, starting at 100% | Custom Metal canvas, custom stroke engine, shape tools, Excalidraw's own toolbar and properties panel |
 | **Voice Input** | One text box for typing and for third-party dictation such as Wispr Flow, which pastes into it. Text inserted anywhere in the window lands there | Built-in Apple Speech / WhisperKit Swift helper (Wispr Flow already excels here) |
-| **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low) with model and thinking-level menus | Separate Codex / Claude Code CLI adapters (Antigravity ACP already exposes Neon + Opus/Sonnet; provider abstraction can follow later) |
+| **AI Backend** | Antigravity CLI (`agy acp --stdio`), defaulting to Gemini 4 Neon (Low), or Claude Code (`claude-agent-acp`), with provider, model and thinking-level menus | A separate Codex adapter |
 | **Tutor Canvas Output** | Wrapped Markdown with inline and display LaTeX (`MathJax` SVG), sanitized inline SVG (circuits/plots/diagrams), native editable Excalidraw elements, hand-drawn amber highlights | Bundled Python runtime, Schemdraw, Matplotlib, SymPy, SPICE simulator (massive runtime/packaging bloat; Neon SVG + MathJax covers 95% cleanly) |
 | **Pedagogy & State** | Existing `socratic-tutor` prompt discipline + ACP native `session/resume` | Custom SQLite mastery database, separate skill-tree dashboard UI |
 | **Storage** | Atomic local files per notebook (`meta.json`, `scene.excalidraw`, `messages.json`, `seen.json`) | SQLite / native addons (`better-sqlite3` rebuild friction), cloud sync, multi-device |
@@ -163,8 +163,8 @@ Inkshell runs as a standard security-hardened Electron desktop app (`contextIsol
 │                            ELECTRON MAIN PROCESS                           │
 │                                                                            │
 │  ┌──────────────────────────┐  ┌────────────────────────────────────────┐  │
-│  │ Antigravity ACP Client   │  │ Localhost Canvas MCP Server            │  │
-│  │ · spawns `agy acp`       │  │ · 127.0.0.1:<ephemeral> StreamableHTTP │  │
+│  │ Tutor ACP Client         │  │ Localhost Canvas MCP Server            │  │
+│  │ · spawns the chosen agent│  │ · 127.0.0.1:<ephemeral> StreamableHTTP │  │
 │  │ · JSON-RPC over stdio    │  │ · Bearer token and name per session    │  │
 │  │ · session/new & resume   │  │ · MathJax SVG + SVG sanitizer          │  │
 │  │ · strict permission gate │  │ · Bridges tool calls ↔ Renderer IPC    │  │
@@ -178,8 +178,8 @@ Inkshell runs as a standard security-hardened Electron desktop app (`contextIsol
                 │ stdio JSON-RPC (ACP v1)            │ HTTP MCP (localhost)
                 ▼                                    │
        ┌─────────────────────────────────────────────┴────┐
-       │            Antigravity CLI (`agy acp`)           │
-       │            Gemini 4 Neon (Low default)           │
+       │  Antigravity (`agy acp`), Gemini 4 Neon default  │
+       │  or Claude Code (`claude-agent-acp`)             │
        └──────────────────────────────────────────────────┘
 ```
 
@@ -269,6 +269,12 @@ Verified protocol capabilities used in v1:
   - Inkshell allows the five canvas tools on the active session’s exact MCP server and the built-in `search_web` tool. Each new bearer gets a fresh name (`inkshell-canvas-1`, `inkshell-canvas-2`, …) because `agy` retains names after `session/close` and renames conflicting configurations.
   - Shell commands, file access, arbitrary URL reads, and unrelated agent helpers remain blocked. Search uses the isolated tutor profile and sends queries to the search provider.
 
+**Claude Code** uses the same client. `acp/agent.ts` holds everything that differs:
+- **Command:** `claude-agent-acp`, the ACP adapter other editors use, installed by the student. Inkshell looks in the usual folders and then on the login shell's `PATH`. Sign in runs `claude-agent-acp --cli auth login`.
+- **Isolation:** `_meta` replaces the system prompt, limits built-in tools to `WebSearch`, preapproves only the session's canvas server, and loads none of the student's settings, skills, agents, hooks, plugins or memory. Each message costs one model request. Every permission request is refused. `@file` mentions in the student's words stay plain words. `ANTHROPIC_API_KEY` is dropped so that the signed-in account is used.
+- **Sessions:** Each costs a process, so only the notebook in use keeps one open. Others resume when next used. A saved session belongs to the provider that made it; the other starts a new one from the local transcript.
+- **Choice:** Whichever is installed, Antigravity first, until the student picks one in `Tutor → Provider`. Each remembers its own model and thinking level.
+
 ### 6.2 Canvas MCP Server (5 Focused Tools)
 
 Hosted in-process inside Electron Main on `127.0.0.1:<random-port>` using `@modelcontextprotocol/sdk` (Streamable HTTP transport) + `zod` schema validation.
@@ -314,13 +320,13 @@ No database or native binaries needed in v1. Each notebook is a clean, inspectab
 
 ```text
 ~/Library/Application Support/Inkshell/
-├── settings.json                      # Theme, cursor, card place, last notebook, mode, model, thinking level, window bounds
-├── agent-cwd/                         # Empty isolated working directory for `agy acp`
+├── settings.json                      # Theme, cursor, card place, last notebook, mode, provider, models and thinking levels, window bounds
+├── agent-cwd/                         # Empty isolated working directory for the tutor
 ├── tutor-profile/                     # The tutor's private `agy` profile and conversations
 ├── removed/                           # Deleted notebooks, kept for undo, moved to the Trash on quit
 └── sessions/
     └── <notebook-uuid>/
-        ├── meta.json                  # Title, timestamps, preview, acpSessionId, scroll position and zoom
+        ├── meta.json                  # Title, timestamps, preview, acpSessionId and its provider, scroll position and zoom
         ├── scene.excalidraw           # Standard Excalidraw v2 JSON + binary files map
         ├── messages.json              # The conversation
         └── seen.json                  # What the tutor has already seen of the board
@@ -340,8 +346,8 @@ Notebooks are titled from the student's first words until renamed.
 
 | Risk / Edge Case | Handling in v1 |
 |---|---|
-| **`agy` missing or signed out** | Startup preflight finds `agy` and opens a session; the tutor card explains what is wrong, signs in from the app, and checks again when sign-in finishes or the window returns. |
-| **ACP subprocess crash** | Main process detects the exit, restarts `agy`, and resumes the session once within the same turn. Canvas ink is never affected. |
+| **Tutor missing or signed out** | Startup preflight finds the agent and opens a session; the tutor card explains what is wrong, signs in from the app, and checks again when sign-in finishes or the window returns. |
+| **ACP subprocess crash** | Main process detects the exit, restarts the agent, and resumes the session once within the same turn. Canvas ink is never affected. |
 | **Stale/dangling MCP port** | Ephemeral `127.0.0.1` port with a random 32-byte Bearer token per session; requests with an origin or the wrong host are refused; server closes cleanly on quit. |
 | **Late or misrouted drawing** | A drawing reaches only its own notebook's board, and none after the turn ends or is stopped. |
 | **SVG XSS / malformed markup** | The SVG is rebuilt from an allowlist (no scripts, event attributes, `<foreignObject>`, or remote references) and rendered as an image inside Excalidraw, never injected into the live DOM. |
@@ -393,12 +399,14 @@ inkshell/
 ├── src/
 │   ├── main/
 │   │   ├── index.ts                   # Startup, window, security headers, quitting cleanly
-│   │   ├── menu.ts                    # Menu bar: tutor mode, model, thinking level, export
+│   │   ├── menu.ts                    # Menu bar: tutor mode, provider, model, thinking level, export
 │   │   ├── ipc.ts                     # Typed handlers for everything the renderer asks
 │   │   ├── turns.ts                   # One turn per notebook, also while another one is open
 │   │   ├── shutdown.ts                # Closes only once everything is saved, or the student gives it up
 │   │   ├── acp/
-│   │   │   ├── client.ts              # The `agy acp` process: sessions, streaming, recovery
+│   │   │   ├── tutor.ts               # Picks the provider, and gives each its own client
+│   │   │   ├── agent.ts               # How to find, run and sign in to Antigravity and Claude Code
+│   │   │   ├── client.ts              # The agent's process: sessions, streaming, recovery
 │   │   │   ├── prompts.ts             # How the tutor behaves, and when it uses each tool
 │   │   │   ├── context.ts             # What goes with a message: changes since last time, not the whole board
 │   │   │   ├── vision.ts              # Which parts of the board to picture, and how closely
@@ -452,7 +460,7 @@ inkshell/
 │       │   ├── use-thread.ts          # Rests on the last message, and scrolls
 │       │   ├── MessageText.tsx, settle-math.ts   # Markdown and math; punctuation stays with its formula
 │       │   ├── ActivityLine.tsx, ActivityIcon.tsx # What the tutor is doing right now
-│       │   ├── OnboardingSheet.tsx    # `agy` is missing, signed out or broken
+│       │   ├── OnboardingSheet.tsx    # The tutor is missing, signed out or broken
 │       │   ├── CardNote.tsx, trouble.ts          # The app's own words, and what went wrong
 │       │   └── icons.tsx, when.ts
 │       ├── input/
@@ -470,7 +478,7 @@ inkshell/
         ├── card.spec.ts               # The card stays put, shows one message, and glides into the whole conversation
         ├── safety.spec.ts             # The student's work survives whatever happens around it
         ├── desk.ts                    # The built app with an empty data folder, and a pen
-        └── fake-agy.mjs               # Stands in for `agy`
+        └── fake-agy.mjs, fake-claude.mjs   # Stand in for the agents
 ```
 
 ---

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, nativeTheme, screen, session, shell } from 'electron'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AcpClient } from './acp/client'
+import { Tutor } from './acp/tutor'
 import { FormulaWorker } from './mcp/math-worker'
 import { startServer } from './mcp/server'
 import { Sessions } from './storage/sessions'
@@ -55,8 +55,8 @@ async function start() {
   const math = new FormulaWorker()
   const [server] = await Promise.all([startServer(math.render), store.init()])
   nativeTheme.themeSource = store.settings.value.theme
-  const client = new AcpClient(root, server, () => store.lastSession)
-  const bridge = installIpc(store, client)
+  const tutor = new Tutor(root, server, store)
+  const bridge = installIpc(store, tutor)
   const ses = session.defaultSession
   ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
   ses.setPermissionCheckHandler(() => false)
@@ -171,8 +171,8 @@ async function start() {
     event.preventDefault()
     void requestClose(true).catch(console.error)
   })
-  installMenu(store, bridge, client, activate)
-  void client.check()
+  installMenu(store, bridge, tutor, activate)
+  void tutor.check()
   activate()
 }
 

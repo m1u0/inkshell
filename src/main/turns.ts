@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { CanvasCommand, CanvasResult, Message, Notebook, TurnRequest, TutorEvent } from '../shared/types'
 import { seenInk, type Memory } from './acp/context'
 import { TurnActivity } from './acp/activity'
-import { AcpClient, tutorError } from './acp/client'
+import { duringTurn, tutorError } from './acp/client'
+import type { Tutor } from './acp/tutor'
 import type { Sessions } from './storage/sessions'
 
 interface Active {
@@ -17,7 +18,7 @@ export class Turns {
   private active = new Map<string, Active>()
   constructor(
     private store: Sessions,
-    private client: AcpClient,
+    private tutor: Tutor,
     private canvas: (
       notebookId: string,
       turnId: string,
@@ -73,20 +74,21 @@ export class Turns {
     const { notebookId, turnId } = request
     const ids = { notebookId, turnId }
     const { signal } = active.controller
-    const { mode, model, effort } = this.store.settings.value
     let memory: Memory | undefined
     const problems = new Set<string>()
     try {
       try {
-        const reply = await this.client.run({
+        const provider = await duringTurn(signal, this.tutor.settled())
+        const { sessionFor, ...past } = context
+        const reply = await this.tutor.run(provider, {
           request,
-          ...context,
-          mode,
-          model,
-          effort,
+          ...past,
+          sessionId: sessionFor(provider),
+          mode: this.store.settings.value.mode,
+          ...this.store.settings.choice(provider),
           signal,
           activity: active.activity,
-          persist: (id) => this.store.setSession(notebookId, id),
+          persist: (id) => this.store.setSession(notebookId, id, provider),
           dispatch: async (command, call) => {
             const result = await this.canvas(notebookId, turnId, command, call ? AbortSignal.any([signal, call]) : signal)
             if (result.ok && result.type === 'placed' && command.type === 'place' && command.role === 'problem')
@@ -129,6 +131,6 @@ export class Turns {
   }
 
   async close() {
-    await Promise.all([this.stopAll(), this.client.close()])
+    await Promise.all([this.stopAll(), this.tutor.close()])
   }
 }

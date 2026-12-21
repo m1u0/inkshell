@@ -13,12 +13,12 @@ import {
 } from '../shared/schemas'
 import type { CanvasCommand, CanvasRequest, CanvasResult, MenuAction } from '../shared/types'
 import type { Sessions } from './storage/sessions'
-import type { AcpClient } from './acp/client'
+import type { Tutor } from './acp/tutor'
 import { Turns } from './turns'
 
 const unavailable = { ok: false, code: 'notebook-closed', message: 'Notebook is no longer open' } as const
 
-export function installIpc(store: Sessions, client: AcpClient) {
+export function installIpc(store: Sessions, tutor: Tutor) {
   let contents: WebContents | undefined
   const send = (channel: string, data: unknown) => {
     if (contents && !contents.isDestroyed()) contents.send(channel, data)
@@ -77,8 +77,8 @@ export function installIpc(store: Sessions, client: AcpClient) {
     if (trusted(event) && typeof id === 'string') flushes.get(id)?.(success === true)
   })
   store.onChanged = (list) => send(EVENT.notebooksChanged, list)
-  client.onStatus = (status) => send(EVENT.tutorStatus, status)
-  const turns = new Turns(store, client, canvas, (event) => send(EVENT.tutorEvent, event))
+  tutor.onStatus = (status) => send(EVENT.tutorStatus, status)
+  const turns = new Turns(store, tutor, canvas, (event) => send(EVENT.tutorEvent, event))
 
   const handle = (name: keyof typeof INVOKE, handler: (value: unknown) => unknown) => {
     ipcMain.handle(INVOKE[name], (event, value) => {
@@ -88,7 +88,7 @@ export function installIpc(store: Sessions, client: AcpClient) {
   }
   const opened = (book: Awaited<ReturnType<Sessions['open']>>) => {
     for (const entry of pending.values()) if (entry.notebookId !== book.id) entry.finish(unavailable)
-    void client.warm()
+    void tutor.warm()
     return turns.withActive(book)
   }
   handle('settingsGet', () => settingsSchema.parse(store.settings.value))
@@ -110,9 +110,9 @@ export function installIpc(store: Sessions, client: AcpClient) {
     await store.remove(id)
   })
   handle('notebooksRestore', (value) => store.restore(notebookIdSchema.parse(value)))
-  handle('tutorStatus', () => client.status)
-  handle('tutorSignIn', () => client.signIn())
-  handle('tutorRecheck', () => client.check())
+  handle('tutorStatus', () => tutor.status)
+  handle('tutorSignIn', () => tutor.signIn())
+  handle('tutorRecheck', () => tutor.check())
   handle('tutorSend', (value) => turns.send(turnRequestSchema.parse(value)))
   handle('tutorCancel', (value) => turns.cancel(z.uuid().parse(value)))
 

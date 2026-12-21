@@ -1,27 +1,26 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { z } from 'zod'
-import type { BoardMark, Message, TurnRequest, TutorErrorKind, TutorStatus } from '../../shared/types'
+import type { BoardMark, Message, TurnRequest, TutorErrorKind, TutorState } from '../../shared/types'
 import type { CanvasServer } from '../mcp/server'
 import type { Dispatch } from '../mcp/tools'
-import { decidePermission, prepareProfile } from './permissions'
+import { envOf, findCommand, type AgentKind } from './agent'
+import { decidePermission } from './permissions'
 import type { TurnActivity } from './activity'
 import { promptBlocks, recordCapture, selectedInk, type Memory, type TutorMode } from './context'
 import { systemPrompt } from './prompts'
 
-const configSchema = z.array(
-  z.object({
-    id: z.string(),
-    currentValue: z.string(),
-    options: z.array(z.object({ value: z.string(), name: z.string() }))
-  })
-)
-export type Config = z.infer<typeof configSchema>
+const optionSchema = z.object({
+  id: z.string(),
+  currentValue: z.string(),
+  options: z.array(z.object({ value: z.string(), name: z.string() }))
+})
+export type Config = z.infer<typeof optionSchema>[]
+/** Agents may offer other kinds of options too. Those are not for the menu. */
+const readConfig = (value: unknown): Config =>
+  z.array(z.unknown()).parse(value ?? []).flatMap((option) => optionSchema.safeParse(option).data ?? [])
+
 interface Preferences {
   mode: TutorMode
   model: string
@@ -31,7 +30,7 @@ interface Target extends Preferences {
   key: string
   id: string | null
 }
-interface Turn extends Preferences {
+export interface Turn extends Preferences {
   activity: TurnActivity
   request: TurnRequest
   history: Message[]
@@ -69,6 +68,8 @@ class Failure extends Error {
   }
 }
 
+class Missing extends Error {}
+
 export function tutorError(error: unknown) {
   const detail = (error instanceof Error ? error.message : String(error)).slice(0, 300)
   let kind: TutorErrorKind = 'unknown'
@@ -79,7 +80,7 @@ export function tutorError(error: unknown) {
     )
   )
     kind = 'signed-out'
-  else if (/429|quota|rate.limit|resource.exhausted|usage.limit/i.test(detail)) kind = 'limit'
+  else if (/429|-32003|quota|rate.limit|resource.exhausted|usage.limit/i.test(detail)) kind = 'limit'
   else if (/timeout|timed out|deadline exceeded/i.test(detail)) kind = 'timeout'
   else if (
     /unavailable|offline|network|no such host|connection|enotfound|econn|dns|fetch failed/i.test(detail)
@@ -88,39 +89,9 @@ export function tutorError(error: unknown) {
   return { kind, detail }
 }
 
-const directories = [
-  ...new Set(
-    [
-      ...(process.env.PATH ?? '').split(delimiter),
-      join(homedir(), '.local/bin'),
-      join(homedir(), 'bin'),
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      '/usr/bin',
-      '/bin',
-      '/usr/sbin',
-      '/sbin'
-    ].filter((path) => path.startsWith('/'))
-  )
-]
-async function executable() {
-  const paths = process.env.INKSHELL_AGY_PATH
-    ? [process.env.INKSHELL_AGY_PATH]
-    : directories.map((dir) => join(dir, 'agy'))
-  for (const path of paths) {
-    try {
-      await access(path, constants.X_OK)
-      return path
-    } catch {
-      /* search remaining paths */
-    }
-  }
-  throw new Error('agy not found')
-}
-
 // The process and its sessions are shared. Cancel this wait without killing
 // useful setup work or allowing a late completion to send the cancelled prompt.
-function duringTurn<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+export function duringTurn<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const cancel = () => reject(new Error('Turn cancelled'))
     if (signal.aborted) cancel()
@@ -135,28 +106,29 @@ export class AcpClient {
   private stopping = new Set<Promise<void>>()
   private signingIn?: Promise<void>
   private starting?: Promise<void>
-  private checking?: Promise<TutorStatus>
+  private checking?: Promise<TutorState>
   private nextId = 1
   private pending = new Map<number, Pending>()
   private sessions = new Map<string, Session>()
   private preparing = new Map<string, Promise<Session>>()
+  private closing = new Map<string, Promise<unknown>>()
   private menuConfig?: Config
   private cwd = ''
   private closed = false
   private canResume = true
-  private env = { ...process.env, PATH: directories.join(delimiter) }
   onConfig = (_config: Config) => {}
-  onStatus = (_status: TutorStatus) => {}
-  status: TutorStatus = { state: 'checking' }
+  onStatus = (_status: TutorState) => {}
+  status: TutorState = { state: 'checking' }
 
   constructor(
+    private kind: AgentKind,
     private root: string,
     private server: CanvasServer,
     private last: () => Target,
     private timeout = 180_000
   ) {}
 
-  private setStatus(status: TutorStatus) {
+  private setStatus(status: TutorState) {
     this.status = status
     this.onStatus(status)
     return status
@@ -164,24 +136,24 @@ export class AcpClient {
 
   check() {
     if (this.checking) return this.checking
-    this.setStatus({ state: 'checking' })
+    // Looking again can take a moment, and how to install it should stay in sight.
+    if (this.status.state !== 'missing') this.setStatus({ state: 'checking' })
     this.checking = this.preflight().finally(() => {
       this.checking = undefined
     })
     return this.checking
   }
 
-  private async preflight(): Promise<TutorStatus> {
+  private async preflight(): Promise<TutorState> {
     try {
-      if (!this.pending.size && ![...this.sessions.values()].some((session) => session.turn))
-        this.disconnect()
+      this.rest()
       await this.connect()
       await this.prepare(this.last())
       return this.setStatus({ state: 'ready' })
     } catch (error) {
       const { kind, detail } = tutorError(error)
       return this.setStatus(
-        detail === 'agy not found'
+        error instanceof Missing
           ? { state: 'missing' }
           : kind === 'signed-out'
             ? { state: 'signed-out' }
@@ -190,8 +162,28 @@ export class AcpClient {
     }
   }
 
+  /** Ends the process unless something needs it. The next turn starts it again. */
+  rest() {
+    if (!this.pending.size && ![...this.sessions.values()].some((session) => session.turn)) this.disconnect()
+  }
+
+  /** Resolves when what was under way is done, also a turn that was stopped but not yet acknowledged. */
+  async settled() {
+    const turns = [...this.sessions.values()].map((session) => session.settling)
+    await Promise.allSettled([this.starting, this.checking, ...this.preparing.values(), ...turns])
+  }
+
+  private async find() {
+    const path = await findCommand(this.kind)
+    if (!path) throw new Missing(this.kind.command + ' not found')
+    return path
+  }
+
+  /** Called again, it starts over: the student may have closed the browser. */
   signIn() {
-    if (this.login || this.closed || this.signingIn) return this.signingIn
+    if (this.closed || this.signingIn) return this.signingIn
+    this.stop(this.login)
+    this.login = undefined
     this.signingIn = this.startLogin().finally(() => {
       this.signingIn = undefined
     })
@@ -201,17 +193,15 @@ export class AcpClient {
   private async startLogin() {
     this.setStatus({ state: 'signing-in' })
     try {
-      const path = await executable()
-      const { cwd, profile } = await prepareProfile(this.root)
+      const path = await this.find()
+      const { cwd, login } = await this.kind.prepare(this.root)
       if (this.closed) return
-      const child = (this.login = spawn(path, ['acp', '--login', '--gemini-dir=' + profile], {
-        cwd,
-        env: this.env
-      }))
+      const child = (this.login = spawn(path, login, { cwd, env: envOf(this.kind, path) }))
       child.stdout.resume()
       child.stderr.resume()
       child.once('error', () => {})
       child.once('close', () => {
+        if (this.login !== child) return
         this.login = undefined
         if (!this.closed) void this.check()
       })
@@ -236,24 +226,12 @@ export class AcpClient {
 
   private async launch() {
     // A failed executable lookup must not leave profile writes running.
-    const path = await executable()
+    const path = await this.find()
     if (this.closed) throw new Error('Shutting down')
-    const { cwd, profile } = await prepareProfile(this.root)
+    const { cwd, serve } = await this.kind.prepare(this.root)
     if (this.closed) throw new Error('Shutting down')
     this.cwd = cwd
-    const child = (this.child = spawn(
-      path,
-      [
-        'acp',
-        '--stdio',
-        '--sandbox',
-        '--disable-telemetry',
-        '--include-default-customizations=false',
-        '--gemini-dir=' + profile,
-        '--agent=inkshell'
-      ],
-      { cwd, env: this.env }
-    ))
+    const child = (this.child = spawn(path, serve, { cwd, env: envOf(this.kind, path) }))
     const lost = () => {
       if (child === this.child) this.disconnect()
     }
@@ -279,20 +257,25 @@ export class AcpClient {
         promptCapabilities: z.object({ image: z.literal(true) }),
         mcpCapabilities: z.object({ http: z.literal(true) }),
         sessionCapabilities: z.object({ resume: z.unknown().optional() }).optional(),
-        loadSession: z.boolean().optional()
+        loadSession: z.boolean().optional(),
+        auth: z.object({ status: z.unknown().optional() }).optional()
       })
       .safeParse(result.agentCapabilities)
     if (result.protocolVersion !== 1 || !caps.success)
-      throw new Error('agy requires ACP v1, image prompts and HTTP MCP')
+      throw new Error(this.kind.command + ' requires ACP v1, image prompts and HTTP MCP')
     this.canResume = !!caps.data.sessionCapabilities?.resume || !caps.data.loadSession
+    // Some open a session signed out and only refuse the first message. Ask, so the card can say so now.
+    if (caps.data.auth?.status && (await this.rpc('auth/status', {})).state === 'unauthenticated')
+      throw new Error('Authentication required')
   }
 
   private disconnect() {
     const child = this.child
     this.child = undefined
-    for (const pending of this.pending.values()) pending.finish(new Failure('crashed', 'agy exited'))
+    for (const pending of this.pending.values()) pending.finish(new Failure('crashed', 'The tutor exited'))
     for (const session of this.sessions.values()) session.route.revoke()
     this.preparing.clear()
+    this.closing.clear()
     this.sessions.clear()
     this.stop(child)
   }
@@ -326,7 +309,7 @@ export class AcpClient {
 
   private rpc(method: string, params: RpcResult, update?: Pending['update'], signal?: AbortSignal) {
     return new Promise<RpcResult>((resolve, reject) => {
-      if (!this.child) return reject(new Failure('crashed', 'agy unavailable'))
+      if (!this.child) return reject(new Failure('crashed', 'The tutor is unavailable'))
       const id = this.nextId++
       let timer: NodeJS.Timeout
       const finish: Pending['finish'] = (error, result) => {
@@ -419,13 +402,13 @@ export class AcpClient {
         ...(id && { sessionId: id }),
         cwd: this.cwd,
         mcpServers: [session.route.config],
-        _meta: { antigravity: { systemPrompt: { append: systemPrompt(mode, session.route.config.name) } } }
+        _meta: this.kind.meta(systemPrompt(mode, this.kind.provider, session.route.config.name), session.route.config.name)
       })
       session.id = z
         .string()
         .min(1)
         .parse(result.sessionId ?? id)
-      session.config = configSchema.parse(result.configOptions ?? [])
+      session.config = readConfig(result.configOptions)
       return session
     } catch (error) {
       session.route.revoke()
@@ -466,21 +449,23 @@ export class AcpClient {
     let session = this.sessions.get(key)
     // Ignore late chunks until agy acknowledges the previous cancel.
     if (session?.settling) await session.settling
+    await this.closing.get(key)
     let id = target.id
     // agy reads _meta on resume. Preserve the conversation when the tutor
     // mode changes by reopening the same session with the new instructions.
     if (session && session.mode !== mode) {
       id = session.id
-      await this.rpc('session/close', { sessionId: id })
-      session.route.revoke()
-      this.sessions.delete(key)
+      await this.closeSession(key, session)
       session = undefined
     }
+    if (!session && this.kind.isHeavy)
+      for (const [other, idle] of this.sessions)
+        if (!idle.turn && !idle.settling && !this.preparing.has(other)) await this.closeSession(other, idle).catch(() => {})
     if (!session && id) session = await this.resume(id, mode)
     session ??= await this.openSession(null, mode)
     if (!child || child !== this.child) {
       session.route.revoke()
-      throw new Failure('crashed', 'agy exited during setup')
+      throw new Failure('crashed', 'The tutor exited during setup')
     }
     this.sessions.set(key, session)
     await this.configure(session, target)
@@ -491,16 +476,27 @@ export class AcpClient {
     return session
   }
 
+  private async closeSession(key: string, session: Session) {
+    this.sessions.delete(key)
+    session.route.revoke()
+    const closed = this.rpc('session/close', { sessionId: session.id })
+    const settled = closed.catch(() => {}).then(() => {
+      if (this.closing.get(key) === settled) this.closing.delete(key)
+    })
+    this.closing.set(key, settled)
+    await closed
+  }
+
   private async configure(session: Session, turn: Preferences) {
     for (const [configId, value] of [
       ['mode', 'default'],
       ['model', turn.model],
-      ['thought_level', turn.effort]
+      [this.kind.thinking, turn.effort]
     ] as const) {
       const option = session.config.find((c) => c.id === configId)
       if (!option || option.currentValue === value || !option.options.some((o) => o.value === value)) continue
       const result = await this.rpc('session/set_config_option', { sessionId: session.id, configId, value })
-      session.config = configSchema.parse(result.configOptions)
+      session.config = readConfig(result.configOptions)
     }
   }
 
@@ -536,6 +532,10 @@ export class AcpClient {
         if (turn.signal.aborted || this.closed) throw error
         const { kind } = tutorError(error)
         if (kind === 'signed-out') this.setStatus({ state: 'signed-out' })
+        // Its process may be what failed. Leave it, and the next message resumes the conversation in a new one.
+        const held = this.sessions.get(turn.request.notebookId)
+        if (kind === 'unknown' && this.kind.isHeavy && held && !held.turn)
+          await this.closeSession(turn.request.notebookId, held).catch(() => {})
         if (kind !== 'crashed' || attempt) throw error
         turn.activity.starting()
       }
@@ -593,12 +593,12 @@ export class AcpClient {
     const [{ blocks, seen, age }] = await duringTurn(
       turn.signal,
       Promise.all([
-        promptBlocks(server, turn.request, fresh ? turn.history : [], previous, turn.dispatch),
+        promptBlocks(this.kind.provider, server, turn.request, fresh ? turn.history : [], previous, turn.dispatch),
         fresh ? turn.persist(session.id) : undefined
       ])
     )
     if (this.sessions.get(turn.request.notebookId) !== session)
-      throw new Failure('crashed', 'agy exited during capture')
+      throw new Failure('crashed', 'The tutor exited during capture')
     const dispatch = this.trackTools(turn, seen)
     const attempt = new AbortController()
     session.tools = (command, call) => {
@@ -640,10 +640,10 @@ export class AcpClient {
         turn.signal
       )
       turn.activity.sent(blocks.length > 1, server)
-      session.settling = response.then(
-        () => {},
-        () => {}
-      )
+      const settled = () => {
+        session.settling = undefined
+      }
+      session.settling = response.then(settled, settled)
       const result = await duringTurn(turn.signal, response)
       if (result.stopReason === 'cancelled') throw new Error('Turn cancelled')
       if (!text.trim()) throw new Error('No tutor response: ' + result.stopReason)

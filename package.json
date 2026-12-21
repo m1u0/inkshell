@@ -14,7 +14,7 @@
     "test:e2e": "electron-vite build && playwright test",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
-    "package": "npm run build && electron-builder --mac --dir"
+    "package": "npm run build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

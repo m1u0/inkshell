@@ -8,6 +8,9 @@ files:
 mac:
   category: public.app-category.education
   icon: resources/icon.icns
-  # Signed for this Mac only. Giving the app to others needs a Developer ID.
+  target: dmg
+  # Not notarized, which needs a Developer ID. Others must allow it in System Settings when they first open it.
   identity: '-'
   hardenedRuntime: false
+dmg:
+  artifactName: ${productName}-${version}-${arch}.dmg

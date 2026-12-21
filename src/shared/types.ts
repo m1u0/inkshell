@@ -6,7 +6,7 @@ import type { z } from 'zod'
 import type * as s from './schemas'
 
 export type BoardRun = z.infer<typeof s.runSchema>
-export type BoardRole = z.infer<typeof s.roleSchema>
+type BoardRole = z.infer<typeof s.roleSchema>
 export type Point = z.infer<typeof s.pointSchema>
 export type Rect = z.infer<typeof s.rectSchema>
 export type Png = z.infer<typeof s.pngSchema>

@@ -3,7 +3,7 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { BoardState, NotebookPreview, Png, Point, Pointing, Rect, Scene } from '../../shared/types'
 import { viewport } from './view'
-import { boardColor, PEN_COLORS } from './ink'
+import { boardColor } from './ink'
 import { boxOf, isInk, strokePoints, tutorMark } from './elements'
 import { boundsOf, grow, overlaps, union } from './geometry'
 import { type Loop, loopPath, thin } from './pointing'
@@ -19,13 +19,10 @@ export function viewportOf(api: ExcalidrawImperativeAPI): Rect {
   return viewport(api.getAppState())
 }
 
-const PEN_OF = (): Map<string, 'ink' | 'blue' | 'red'> => new Map(PEN_COLORS.map((color) => [boardColor(color).toLowerCase(), color]))
-
 const HALF_STROKE = 2
 
 /** Everything on the board as facts. Main works out from these what the tutor has not seen yet. */
 export function boardOf(api: ExcalidrawImperativeAPI): BoardState {
-  const pens = PEN_OF()
   return {
     viewport: viewportOf(api),
     marks: api.getSceneElements().map((element) => {
@@ -38,7 +35,6 @@ export function boardOf(api: ExcalidrawImperativeAPI): BoardState {
         // Ink has thickness, so even a dot or a level line has a size the tutor can circle.
         bounds: isInk(element) ? grow(boxOf(element), HALF_STROKE) : boxOf(element),
         changedAt: element.updated,
-        color: mark ? null : (pens.get(element.strokeColor.toLowerCase()) ?? null),
         objectId: mark?.objectId ?? null,
         label: mark?.label ?? null,
         role: mark?.role,

@@ -3,7 +3,7 @@
  * It is the one affine map that sends board ink, blue, red and amber exactly to their
  * Graphite Slate values; everything between them, such as a tutor's diagram, follows along.
  */
-export const DARK_INK = [
+const DARK_INK = [
   [0.21591, -0.58392, -0.40483, 0, 1.04621],
   [-0.52907, 0.11563, -0.3845, 0, 1.04108],
   [-0.51004, -0.70962, 0.41692, 0, 1.02157],

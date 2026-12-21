@@ -12,7 +12,6 @@ const mark = (id: string, x: number, y: number, changedAt = 1): BoardMark => ({
   kind: 'ink',
   bounds: { x, y, width: 18, height: 14 },
   changedAt,
-  color: 'ink',
   objectId: null,
   label: null
 })

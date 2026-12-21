@@ -43,8 +43,6 @@ export const boardMarkSchema = z.object({
   bounds: rectSchema,
   /** When it was drawn or last changed, in ms since 1970. */
   changedAt: finite,
-  /** The student's pen color, for ink. */
-  color: z.enum(['ink', 'blue', 'red']).nullable(),
   /** Set on tutor marks. */
   objectId: z.string().nullable(),
   label: z.string().nullable(),
@@ -244,7 +242,7 @@ export const canvasReplySchema = z.object({ requestId: z.string(), result: canva
  * Where the student put the tutor's card. It is measured from the nearer side of the window, so it stays
  * beside that side when the window changes size.
  */
-export const cardSchema = z.object({
+const cardSchema = z.object({
   side: z.enum(['left', 'right']),
   x: z.number().nonnegative(),
   /** Below the top row. Null: it rests on the bottom edge. */

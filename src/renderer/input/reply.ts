@@ -29,7 +29,6 @@ export interface Reply {
   send(): void
   /** The pen touched the board. */
   touched(): void
-  clear(): void
 }
 
 /** The student's unsent words. Typed, pasted or dictated, they wait for Return or the button. */
@@ -91,5 +90,5 @@ export function useReply(options: Options): Reply {
     return () => clearTimeout(timer)
   }, [isDue, options.canSend, clear])
 
-  return { draft, editing, isDue, change, hold, send, touched, clear }
+  return { draft, editing, isDue, change, hold, send, touched }
 }

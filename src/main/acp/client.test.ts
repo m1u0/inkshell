@@ -168,7 +168,7 @@ it('refreshes a tutor-only board after compaction and a memory round trip', asyn
   next.sessionId = memory.sessionId
   next.request.board.marks.push({
     id: 'diagram', kind: 'svg', objectId: 'circuit', author: 'tutor', label: 'RC', changedAt: 0,
-    version: 1, color: null, bounds: { x: 10, y: 10, width: 80, height: 80 }
+    version: 1, bounds: { x: 10, y: 10, width: 80, height: 80 }
   })
   next.dispatch = async (command) => {
     if (command.type !== 'capture' || typeof command.area === 'string')

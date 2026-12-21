@@ -186,17 +186,13 @@ function highlight(api: ExcalidrawImperativeAPI, command: Insert<'highlight'>, m
 
 function remove(api: ExcalidrawImperativeAPI, objectId: string): CanvasResult {
   const elements = api.getSceneElements()
-  if (!elements.some((element) => tutorMark(element)?.objectId === objectId)) {
+  const ids = elements.filter((element) => tutorMark(element)?.objectId === objectId).map((element) => element.id)
+  if (!ids.length) {
     return elements.some((element) => element.id === objectId)
       ? { ok: false, code: 'not-yours', message: 'Student ink must be explicitly selected for erasure.' }
       : { ok: false, code: 'not-found', message: `Nothing on the board has the id ${objectId}. The student may have erased it.` }
   }
-  api.updateScene({
-    elements: api
-      .getSceneElementsIncludingDeleted()
-      .map((element) => (tutorMark(element)?.objectId === objectId ? newElementWith(element, { isDeleted: true }) : element)),
-    captureUpdate: CaptureUpdateAction.IMMEDIATELY
-  })
+  removeElements(api, ids)
   return { ok: true, type: 'removed', objectId }
 }
 

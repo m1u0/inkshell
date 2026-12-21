@@ -638,7 +638,6 @@ export class AcpClient {
           bounds: result.bounds,
           changedAt: Date.now(),
           version: 0,
-          color: null,
           label: command.label,
           kind: command.type === 'place' ? command.kind : command.type === 'highlight' ? 'highlight' : 'elements',
           ...(command.type === 'place' && {

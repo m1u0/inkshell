@@ -97,12 +97,6 @@ button:focus-visible {
   background: var(--press);
 }
 
-.button[aria-disabled='true'],
-.button[aria-disabled='true']:hover {
-  background: none;
-  color: var(--off);
-}
-
 .link {
   padding: var(--link-rise) var(--link-pad);
   border-radius: var(--link-radius);
@@ -665,10 +659,6 @@ header[data-inking='true'] * {
   position: absolute;
   inset: calc(-1 * var(--toggle-reach));
   content: '';
-}
-
-.tutor-card[data-dragging='true'] {
-  cursor: grabbing;
 }
 
 .tutor-card[data-through='true'] {

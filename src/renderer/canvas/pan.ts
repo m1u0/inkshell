@@ -10,12 +10,9 @@ function moveBy(api: ExcalidrawImperativeAPI, dx: number, dy: number) {
   api.updateScene({ appState: boundedScroll(view, contentOf(api)), captureUpdate: CaptureUpdateAction.NEVER })
 }
 
-export function zoomBoard(api: ExcalidrawImperativeAPI, action: ZoomAction | number, pointer?: WheelEvent) {
+export function zoomBoard(api: ExcalidrawImperativeAPI, action: ZoomAction) {
   const state = api.getAppState()
-  const x = pointer ? pointer.clientX - state.offsetLeft : state.width / 2
-  const y = pointer ? pointer.clientY - state.offsetTop : state.height / 2
-  const target = typeof action === 'number' ? action : nextZoom(state.zoom.value, action)
-  const change = zoomAt(state, target, x, y)
+  const change = zoomAt(state, nextZoom(state.zoom.value, action), state.width / 2, state.height / 2)
   if (change.zoom.value === state.zoom.value) return
   const scroll = boundedScroll({ width: state.width, height: state.height, ...change }, contentOf(api))
   api.updateScene({
@@ -31,7 +28,7 @@ export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI, isInk
   let wheelDx = 0
   let wheelDy = 0
   let wheelScale = 1
-  let wheelPointer: { clientX: number; clientY: number } | undefined
+  let wheelPointer = { clientX: 0, clientY: 0 }
   let wheelFrame = 0
   const show = () => (host.dataset.pan = grip ? 'dragging' : space ? 'ready' : 'off')
   const clearWheel = () => {
@@ -56,9 +53,7 @@ export function attachPan(host: HTMLElement, api: ExcalidrawImperativeAPI, isInk
       return
     }
     const state = api.getAppState()
-    const x = pointer ? pointer.clientX - state.offsetLeft : state.width / 2
-    const y = pointer ? pointer.clientY - state.offsetTop : state.height / 2
-    const change = zoomAt(state, state.zoom.value * scale, x, y)
+    const change = zoomAt(state, state.zoom.value * scale, pointer.clientX - state.offsetLeft, pointer.clientY - state.offsetTop)
     const zoomed = change.zoom.value !== state.zoom.value
     if (!zoomed && !dx && !dy) return
     const next = zoomed ? change : { scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom }

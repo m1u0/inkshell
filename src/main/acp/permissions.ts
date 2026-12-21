@@ -122,7 +122,9 @@ export async function sweepProfile(root: string, inUse: Set<string>) {
     )
   )
   const index = 'conversation_summaries.db'
-  // The index holds their titles. agy makes a new one from what is left. It never removes its logs.
-  const titles = old.flat().length ? [index, index + '-wal', index + '-shm'] : []
+  // These hold their titles. agy makes new ones from what is left. It never removes its logs.
+  const titles = old.flat().length
+    ? [index, index + '-wal', index + '-shm', join('cache', 'conversation_metadata.json')]
+    : []
   await complete([...old.flat(), ...titles, 'log'].map(remove))
 }

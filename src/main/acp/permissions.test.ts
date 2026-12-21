@@ -57,7 +57,7 @@ it('removes what agy keeps of conversations that no notebook has, and nothing el
     `annotations/${id}.pbtxt`,
     `brain/${id}/.user_uploaded/board.png`
   ]
-  const others = ['settings.json', 'conversations/notes.txt', 'brain/' + gone + 'x/file', 'mcp/' + gone]
+  const others = ['settings.json', 'conversations/notes.txt', 'brain/' + gone + 'x/file', 'mcp/' + gone, 'cache/onboarding.json']
   const index = 'conversation_summaries.db'
   const write = async (paths: string[]) => {
     for (const path of paths) {
@@ -72,7 +72,7 @@ it('removes what agy keeps of conversations that no notebook has, and nothing el
     const left = (paths: string[]) => paths.map((path) => join('tutor-profile', 'antigravity-cli', path)).sort()
     await sweepProfile(root, new Set([kept]))
     expect(await files()).toEqual(left([...copies(kept), ...others, index]))
-    await write([...copies(gone), index + '-wal'])
+    await write([...copies(gone), index + '-wal', 'cache/conversation_metadata.json'])
     await sweepProfile(root, new Set([kept]))
     expect(await files()).toEqual(left([...copies(kept), ...others]))
   } finally {

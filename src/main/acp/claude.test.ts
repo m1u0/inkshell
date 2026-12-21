@@ -176,6 +176,8 @@ it('keeps one session open and resumes a notebook on return', async () => {
     ['close', 'claude-1'], ['new', undefined], ['prompt', 'claude-2'],
     ['close', 'claude-2'], ['resume', 'claude-1'], ['prompt', 'claude-1']
   ])
+  // The same instructions and tool names every time, or the model could not read them from its cache.
+  expect(new Set((await calls()).flatMap(({ meta }) => (meta ? [JSON.stringify(meta)] : []))).size).toBe(1)
 })
 
 it('reopens the conversation after its session breaks', async () => {

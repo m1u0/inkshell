@@ -395,7 +395,8 @@ export class AcpClient {
       config: [],
       route: this.server.route(
         () => session.tools,
-        (name, args) => session.turn?.activity.mcp(name, args)
+        (name, args) => session.turn?.activity.mcp(name, args),
+        this.kind.canvas
       )
     }
     try {

@@ -9,7 +9,8 @@ type ObserveCall = (name: unknown, args: unknown) => (() => void) | undefined
 
 export async function startServer(renderContent: FormulaWorker['render']) {
   // agy keeps MCP names even after session/close and renames a server
-  // if its bearer changes. Give each new route an unused name up front.
+  // if its bearer changes. Give each new route an unused name up front,
+  // unless the caller has one that can stay.
   let nextRoute = 1
   const routes = new Map<string, { dispatch: () => Dispatch | undefined; observe?: ObserveCall }>()
   const http = createServer(async (request, response) => {
@@ -70,13 +71,13 @@ export async function startServer(renderContent: FormulaWorker['render']) {
   if (!address || typeof address === 'string') throw new Error('Canvas server failed to bind')
   const host = '127.0.0.1:' + address.port
   return {
-    route(dispatch: () => Dispatch | undefined, observe?: ObserveCall) {
+    route(dispatch: () => Dispatch | undefined, observe?: ObserveCall, name = 'inkshell-canvas-' + nextRoute++) {
       const token = 'Bearer ' + randomBytes(32).toString('hex')
       routes.set(token, { dispatch, observe })
       return {
         config: {
           type: 'http',
-          name: 'inkshell-canvas-' + nextRoute++,
+          name,
           url: 'http://' + host + '/mcp',
           headers: [{ name: 'Authorization', value: token }]
         },

@@ -20,6 +20,8 @@ export interface AgentKind {
   meta(systemPrompt: string, server: string): Record<string, unknown>
   /** What it calls its thinking level. */
   thinking: string
+  /** What the canvas is called in every session. One that remembers closed sessions needs a new name for each. */
+  canvas?: string
   /** Every open session costs a process of its own, so only the notebook in use keeps one. */
   isHeavy?: boolean
 }
@@ -97,6 +99,8 @@ export const claude: AgentKind = {
     }
   }),
   thinking: 'effort',
+  // Names of tools come first in what the model reads. If they changed, nothing after them could come from its cache.
+  canvas: 'inkshell-canvas',
   isHeavy: true
 }
 

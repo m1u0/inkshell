@@ -18,7 +18,7 @@ Flow & Mastery: On one problem, start from their attempt or ask for a first step
   partner: `Mode: Study Partner. Work alongside the student without diagnostics, course structure, or mastery tracking. Confirm clean partial steps and sound work when useful, and nudge once on an error or next step; if stuck, tired, or asked “just tell me”, give the step cleanly (note if longer) and keep going together. Honor “harder” and “easier”.`
 }
 
-/** How each tutor addresses the canvas tools. The server has a new name for every session. */
+/** How each tutor addresses the canvas tools. For Antigravity the server has a new name in every session. */
 export const canvasName: Record<Provider, (server: string) => string> = {
   antigravity: (server) => `ServerName="${server}"`,
   claude: (server) => `mcp__${server}__canvas_* tools`

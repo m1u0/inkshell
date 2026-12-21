@@ -273,7 +273,7 @@ Verified protocol capabilities used in v1:
 **Claude Code** uses the same client. `acp/agent.ts` holds everything that differs:
 - **Command:** `claude-agent-acp`, the ACP adapter other editors use, installed by the student. Inkshell looks in the usual folders and then on the login shell's `PATH`. Sign in runs `claude-agent-acp --cli auth login`.
 - **Isolation:** `_meta` replaces the system prompt, limits built-in tools to `WebSearch` and `WebFetch` (Claude's search mostly returns links, where Antigravity's returns contents), preapproves only the session's canvas server, and loads none of the student's settings, skills, agents, hooks, plugins or memory. Each message costs one model request. Every permission request is refused. `@file` mentions in the student's words stay plain words. `ANTHROPIC_API_KEY` is dropped so that the signed-in account is used.
-- **Sessions:** Each costs a process, so only the notebook in use keeps one open. Others resume when next used. A saved session belongs to the provider that made it; the other starts a new one from the local transcript.
+- **Sessions:** Each costs a process, so only the notebook in use keeps one open. Others resume when next used. The canvas server has the same name in all of them, so instructions, tools and earlier messages can come from the model’s prompt cache. A saved session belongs to the provider that made it; the other starts a new one from the local transcript.
 
 **For both:**
 - **Provider:** Whichever is installed, Antigravity first, until the student picks one in `Tutor → Provider`.

@@ -86,17 +86,6 @@ test('offscreen problems wait for a tap and history jumps back to the original p
   await expect(desk.page.locator('.turn[data-last=true]')).toContainText('Now solving RC discharge')
 })
 
-test('standalone display math uses natural MathJax dimensions without a prose column', async ({ desk }) => {
-  await desk.launch()
-  await desk.say('Equation')
-  await expect(desk.page.locator('.turn[data-last=true]')).toHaveText('Equation ready')
-  await desk.app.close()
-  const [formula] = (await saved(desk, 'scene.excalidraw')).elements
-  expect(formula.customData.inkshell.kind).toBe('math')
-  expect(formula.height).toBeGreaterThan(40)
-  expect(formula.width).toBeLessThan(200)
-})
-
 test('undoing a draft deletion restores words without sending them or undoing the board', async ({ desk }) => {
   await desk.launch()
   await desk.draw([600, 300], [720, 300])

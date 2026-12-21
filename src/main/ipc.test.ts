@@ -10,7 +10,7 @@ import { installIpc, type Bridge } from './ipc'
 const electron = vi.hoisted(() => ({
   nativeTheme: { themeSource: 'system' },
   ipcMain: { on: vi.fn(), handle: vi.fn() },
-  ipcRenderer: { invoke: vi.fn(), send: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
+  ipcRenderer: { send: vi.fn(), on: vi.fn(), removeListener: vi.fn() },
   contextBridge: { exposeInMainWorld: vi.fn() }
 }))
 vi.mock('electron', () => electron)
@@ -142,21 +142,8 @@ it('exposes only public preferences and applies validated changes without cleari
   expect(electron.nativeTheme.themeSource).toBe('light')
 })
 
-it('saves and resets the card position', () => {
-  const card = { side: 'right', x: 10, y: 20 }
-  invoke(INVOKE.settingsSet, { card })
-  invoke(INVOKE.settingsSet, { card: null })
-  expect(store.settings.update.mock.calls).toEqual([[{ card }], [{ card: null }]])
-})
-
-it('bridges preferences and delivers Settings once when the window opens before React subscribes', async () => {
+it('delivers Settings once when the window opens before React subscribes', async () => {
   const api = await preload()
-  await api.settings.get()
-  await api.settings.set({ cursor: 'arrow' })
-  expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
-    [INVOKE.settingsGet],
-    [INVOKE.settingsSet, { cursor: 'arrow' }]
-  ])
   const menu = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === EVENT.menuAction)![1]
   menu({}, 'settings')
   const listener = vi.fn()

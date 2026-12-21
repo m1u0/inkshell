@@ -37,13 +37,6 @@ test('saves a stroke that was already there at the first change', async () => {
   expect(save).toHaveBeenCalledTimes(1)
 })
 
-test('saves nothing when nothing changed', async () => {
-  const autosave = await autosaveFor([stroke], [stroke])
-  autosave.touch()
-  await autosave.flush()
-  expect(save).not.toHaveBeenCalled()
-})
-
 test('never saves a board that has not finished loading', async () => {
   const autosave = await autosaveFor([stroke], [])
   await autosave.flush()

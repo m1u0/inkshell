@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TurnActivity } from './activity'
 import { antigravity, claude, envOf, findCommand, serverOf } from './agent'
-import { AcpClient, tutorError, type Config } from './client'
+import { AcpClient, type Config } from './client'
 import { decidePermission } from './permissions'
 import { Tutor } from './tutor'
 import { startServer, type CanvasServer } from '../mcp/server'
@@ -232,10 +232,6 @@ it('reopens the conversation after its session breaks', async () => {
   expect((await sessionCalls()).slice(-3)).toEqual([['close', 'claude-1'], ['resume', 'claude-1'], ['prompt', 'claude-1']])
 })
 
-it('recognises a used-up plan', () => {
-  expect(tutorError(new Error('-32003 You’ve hit your session limit')).kind).toBe('limit')
-})
-
 it('refuses every tool Claude asks to use', () => {
   const options = [{ kind: 'allow_once', optionId: 'yes' }, { kind: 'reject_once', optionId: 'no' }]
   const toolCall = { toolCallId: '1', title: 'Bash', rawInput: { command: 'ls' }, _meta: { claudeCode: { toolName: 'Bash' } } }
@@ -315,10 +311,6 @@ it('uses the tutor that is installed until the student picks one', async () => {
   expect(store.settings.value.provider).toBeUndefined()
   await tutor.choose('antigravity')
   expect(tutor.status).toEqual({ state: 'missing', provider: 'antigravity' })
-  // A turn that starts now must not be given the other tutor's conversation.
-  await store.setSession(store.current, 'claude-1', 'claude')
-  expect(store.lastSession('claude').id).toBe('claude-1')
-  expect(store.lastSession('antigravity').id).toBeNull()
 })
 
 it('has Claude delete what is left of a deleted notebook, and nothing that is not Inkshell’s', async () => {

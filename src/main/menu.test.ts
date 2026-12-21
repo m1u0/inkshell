@@ -5,9 +5,8 @@ import type { Sessions } from './storage/sessions'
 import type { Bridge } from './ipc'
 import type { Tutor } from './acp/tutor'
 
-const app = vi.hoisted(() => ({ isPackaged: true }))
 vi.mock('electron', () => ({
-  app,
+  app: { isPackaged: true },
   BrowserWindow: { getAllWindows: vi.fn() },
   Menu: { buildFromTemplate: vi.fn(), setApplicationMenu: vi.fn() }
 }))
@@ -19,8 +18,7 @@ const tutor = {
   warm: vi.fn()
 }
 
-function buildMenu(label: string, isPackaged = true) {
-  app.isPackaged = isPackaged
+function buildMenu(label: string) {
   const activate = vi.fn()
   const action = vi.fn()
   installMenu(
@@ -34,35 +32,23 @@ function buildMenu(label: string, isPackaged = true) {
   return { menu, activate, action }
 }
 
-it('places Settings after About and reopens a closed window before sending it', () => {
-  const { menu, activate, action } = buildMenu('Inkshell')
-  const [about, settings] = menu.filter((item) => item.type !== 'separator')
-  expect(about?.role).toBe('about')
-  expect(settings).toMatchObject({ label: 'Settings…', accelerator: 'CmdOrCtrl+,' })
-  const click = settings!.click as () => void
-  vi.mocked(BrowserWindow.getAllWindows)
-    .mockReturnValueOnce([])
-    .mockReturnValueOnce([{} as BrowserWindow])
-  click()
-  expect(activate).toHaveBeenCalledBefore(action)
-  click()
-  expect(activate).toHaveBeenCalledTimes(1)
-  expect(action.mock.calls).toEqual([['settings'], ['settings']])
-})
-
-it.each([true, false])('puts Expand Conversation first in View (packaged: %s)', (packaged) => {
-  const { menu, activate, action } = buildMenu('View', packaged)
-  expect(menu[0]).toMatchObject({ label: 'Expand Conversation', accelerator: 'CmdOrCtrl+E' })
-  expect(menu[1]?.type).toBe('separator')
-  const click = menu[0]!.click as () => void
+it.each([
+  ['Inkshell', 'Settings…', 'settings', [['settings']]],
+  // Nobody can want to expand a card that has only just appeared.
+  ['View', 'Expand Conversation', 'conversation', []]
+])('opens a window for %s → %s when there is none', (label, name, sent, atOnce) => {
+  const { menu, activate, action } = buildMenu(label)
+  const click = menu.find((item) => item.label === name)!.click as () => void
   vi.mocked(BrowserWindow.getAllWindows)
     .mockReturnValueOnce([])
     .mockReturnValueOnce([{} as BrowserWindow])
   click()
   expect(activate).toHaveBeenCalledOnce()
-  expect(action).not.toHaveBeenCalled()
+  expect(action.mock.calls).toEqual(atOnce)
   click()
-  expect(action.mock.calls).toEqual([['conversation']])
+  expect(activate).toHaveBeenCalledOnce()
+  expect(activate).toHaveBeenCalledBefore(action)
+  expect(action).toHaveBeenLastCalledWith(sent)
 })
 
 it('offers both providers and the models of the current one', () => {

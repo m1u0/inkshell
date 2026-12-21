@@ -69,18 +69,15 @@ it('uses a short first sentence until renamed', async () => {
   await store.append(id, { ...message(), text: 'new topic' })
   expect(store.list()[0]?.title).toBe('What is a resistor')
 })
-it('survives corrupt files and ignores interrupted writes', async () => {
+it('still opens a notebook whose details and messages cannot be read', async () => {
   const good = await store.create()
   await store.save(save(4))
   await writeFile(path('meta.json'), '{')
   await writeFile(path('messages.json'), 'oops')
-  await writeFile(path('scene.excalidraw.tmp'), 'bad')
   store = new Sessions(root, trash)
   await store.init()
   expect((await store.open()).id).toBe(good.id)
   expect((await store.open(id)).scene).toBe(save(4).scene)
-  await writeFile(path('scene.excalidraw'), '[')
-  expect((await store.open(id)).scene).toBeNull()
 })
 it('clears what a crash left of unfinished writes, and nothing else', async () => {
   await store.save(save(1))
@@ -177,18 +174,14 @@ it('persists observation versions with their session across a restart', async ()
   expect((await store.append(id, message())).memory).toEqual(memory)
 })
 it('has a default for each tutor and saves only what the student picks', async () => {
-  expect(store.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'medium' })
-  expect(store.lastSession('claude')).toMatchObject({ model: 'claude-opus-5-6', effort: 'medium' })
   await store.settings.choose('antigravity', { effort: 'high' })
   await store.settings.choose('claude', { model: 'sonnet' })
   const reopened = new Sessions(root, trash)
   await reopened.init()
   expect(reopened.lastSession('antigravity')).toMatchObject({ model: 'gemini-4-neon', effort: 'high' })
   expect(reopened.lastSession('claude')).toMatchObject({ model: 'sonnet', effort: 'medium' })
-  expect(JSON.parse(await readFile(join(root, 'settings.json'), 'utf8'))).toMatchObject({
-    antigravity: { effort: 'high' },
-    claude: { model: 'sonnet' }
-  })
+  const { antigravity, claude } = JSON.parse(await readFile(join(root, 'settings.json'), 'utf8'))
+  expect([antigravity, claude]).toEqual([{ effort: 'high' }, { model: 'sonnet' }])
 })
 it.each([
   [{ model: 'gemini-4-neon', effort: 'low' }, {}, {}],

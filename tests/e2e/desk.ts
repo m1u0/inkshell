@@ -76,9 +76,9 @@ export class Desk {
     this.held = null
   }
 
-  async tap(at: Point, button: 'left' | 'right' = 'left') {
+  async tap(at: Point) {
     await this.move(at)
-    await this.press(button)
+    await this.press()
     await this.release()
   }
 

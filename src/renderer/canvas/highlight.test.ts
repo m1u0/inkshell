@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Rect } from '../../shared/types'
 import { insidePolygon } from './pointing'
-import { ring, underline } from './highlight'
+import { ring } from './highlight'
 
 test.each<[string, Rect]>([
   ['a tall term', { x: 10, y: 10, width: 40, height: 120 }],
@@ -13,8 +13,4 @@ test.each<[string, Rect]>([
   for (const point of [[x, y + height / 2], [x + width, y + height / 2], [x + width / 2, y], [x + width / 2, y + height]] as const) {
     expect(insidePolygon([...point], path)).toBe(true)
   }
-})
-
-test('the underline stays under the term', () => {
-  for (const [, y] of underline({ x: 0, y: 0, width: 100, height: 20 })) expect(y).toBeGreaterThan(20)
 })

@@ -56,10 +56,6 @@ $$v_C(t) = V_0 e^{-t/(RC)}$$` : 'Find the roots of $x^2+5x+6=0$.',
     if (result.isError) return reply('Problem failed ' + result.content[0].text)
     return reply(first ? 'How many time constants do you expect?' : 'What factors could work?')
   }
-  if (context.endsWith('Equation')) {
-    const result = await callTool(server, 'canvas_place', { content: String.raw`$$\frac{a^2+b^2}{2}$$` })
-    return reply(result.isError ? result.content[0].text : 'Equation ready')
-  }
   if (context.endsWith('Which problem')) {
     const active = /^Active problem (.+)$/m.exec(context)
     return reply(active ? 'Now solving ' + JSON.parse(active[1]).label : 'No active problem')

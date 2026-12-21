@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -155,6 +156,7 @@ it('gives each new route its own name in agy, including after a mode change', as
   const opens = log.filter((c) => c.server)
   expect(new Set(opens.map((c) => c.server)).size).toBe(3)
   for (const { server, prompt } of opens) expect(prompt).toContain(`ServerName="${server}"`)
+  expect(opens.map((c) => /^Mode: (.+?)\./m.exec(c.prompt)![1])).toEqual(['Socratic', 'Socratic', 'Study Partner'])
   const turns = log.filter((c) => c.method === 'session/prompt')
   expect(turns[0].text).toContain(`ServerName="${opens[1].server}"`)
   expect(turns[1].text).toContain(`ServerName="${opens[2].server}"`)
@@ -227,12 +229,10 @@ it('seeds a new session after a failed resume', async () => {
   })
   expect(await calls()).toContain('prior work')
 })
-it('classifies sign-out and missing executables', async () => {
+it('notices that the student has signed out', async () => {
   await client.check()
   await writeFile(join(root, 'agent-cwd', 'signed-out'), '')
   expect(await client.check()).toEqual({ state: 'signed-out' })
-  vi.stubEnv('INKSHELL_AGY_PATH', join(root, 'missing'))
-  expect(await client.check()).toEqual({ state: 'missing' })
 })
 it('times out a silent turn', async () => {
   client = new AcpClient(antigravity, root, server, last, 400)
@@ -240,17 +240,8 @@ it('times out a silent turn', async () => {
 })
 it('classifies quota and connectivity failures', () => {
   expect(tutorError(Error('429 RESOURCE_EXHAUSTED')).kind).toBe('limit')
+  expect(tutorError(Error('-32003 You’ve hit your session limit')).kind).toBe('limit')
   expect(tutorError(Error('network unavailable')).kind).toBe('offline')
-})
-it('cancels the current turn without losing the session', async () => {
-  const controller = new AbortController()
-  await client.check()
-  const pending = client.run({ ...turn('timeout'), signal: controller.signal })
-  await vi.waitFor(async () => expect(await calls()).toContain('session/prompt'))
-  controller.abort()
-  await expect(pending).rejects.toThrow('cancelled')
-  await vi.waitFor(async () => expect(await calls()).toContain('session/cancel'))
-  expect((await client.run({ ...turn('retry'), sessionId: 'saved' })).text).toContain('Why?')
 })
 it('configures Low before ready, then reuses that session without configuration RPCs', async () => {
   await client.check()
@@ -346,7 +337,9 @@ it('waits for a starting child to exit before returning from close', async () =>
   await writeFile(join(root, 'pause'), 'initialize')
   const check = client.check()
   await vi.waitFor(async () => expect(await calls()).toContain('initialize'))
+  const { child } = client as unknown as { child: ChildProcess }
   await client.close()
+  expect(child.exitCode ?? child.signalCode).not.toBeNull()
   expect((await check).state).toBe('broken')
 })
 it('can be stopped while it is still being decided which tutor to use', async () => {

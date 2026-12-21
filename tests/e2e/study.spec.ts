@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { readdir, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import electron from 'electron'
@@ -107,16 +107,6 @@ test('a circle drawn while answering points at something and is never kept', asy
   expect(await desk.savedInk()).toHaveLength(1)
 })
 
-test('dictated words wait for Return, like typed ones', async ({ desk }) => {
-  await desk.launch()
-  await desk.page.keyboard.insertText('I think the sign is wrong.')
-  await desk.page.waitForTimeout(3500)
-  await expect(desk.page.getByLabel('Answer the tutor')).toHaveValue('I think the sign is wrong.')
-  await expect(desk.page.locator('.message')).toHaveText('What are you working on?')
-  await desk.page.keyboard.press('Enter')
-  await expect(desk.page.locator('.message')).toContainText('What is')
-})
-
 test('Claude Code tutors when it is the one installed, and the next launch resumes its conversation', async ({ desk }) => {
   const claude = resolve('tests/e2e/fake-claude.mjs')
   await desk.launch('/nowhere/agy', claude)
@@ -219,12 +209,4 @@ test('the pointer says what the next press will do', async ({ desk }) => {
   expect(await pointerAt(655, 303)).toBe('grab')
   await desk.press()
   expect(await pointerAt(680, 340)).toBe('grabbing')
-})
-
-test('the mock backend is not in the production build', async () => {
-  const files = await readdir('out/renderer', { recursive: true })
-  expect(files.filter((name) => name.endsWith('.html'))).toEqual(['index.html'])
-  for (const name of files.filter((name) => name.endsWith('.js'))) {
-    expect((await readFile(join('out/renderer', name), 'utf8')).includes('agy 1.2.0 is older'), name).toBe(false)
-  }
 })

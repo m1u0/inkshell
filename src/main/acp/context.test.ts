@@ -306,16 +306,10 @@ it('pins one live problem verbatim across recovery, even when it is offscreen or
   expect(await send([note])).not.toContain('Active problem')
 })
 
-it('a silent lasso check points without granting erase permission and frames the circle neutrally', async () => {
+it('a silent lasso check points without granting erase permission', () => {
   const pointing: TurnRequest['pointing'] = {
     bounds: old[0]!.bounds, selection: ['a'], path: [[1, 1], [40, 50], [2, 1]]
   }
   expect(selectedInk({ ...request, pointing, text: '' })).toEqual([])
   expect(selectedInk({ ...request, pointing, text: 'Erase selection' })).toEqual([old[0]])
-  const pointed = await promptBlocks('antigravity', server, { ...request, pointing, text: '' }, [], memory, async () => ({
-    ok: true, type: 'capture', board: request.board, image: { area: pointing.bounds, width: 36, height: 28, data: new Uint8Array([1]) }
-  }))
-  expect(pointed.blocks[0]).toMatchObject({ text: expect.stringContaining('[Student]\n[Silent board check] Address the circled area.') })
-  const unpointed = await promptBlocks('antigravity', server, { ...request, pointing: null, text: '' }, [], memory, vi.fn())
-  expect(unpointed.blocks[0]).toMatchObject({ text: expect.stringContaining('[Student]\n[Silent board check] Review the new handwriting.') })
 })

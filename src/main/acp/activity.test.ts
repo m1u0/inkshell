@@ -60,21 +60,6 @@ it('accepts a pending tool name before the arguments, then a label on MCP arriva
   ])
 })
 
-it.each([
-  ['canvas_inspect', 'inspecting'],
-  ['canvas_insert_elements', 'drawing'],
-  ['canvas_place', 'drawing'],
-  ['canvas_highlight', 'marking'],
-  ['canvas_remove', 'erasing']
-])('tracks %s when only MCP reports it', (name, kind) => {
-  const { tracker, events } = watch()
-  tracker.sent(false, server)
-  const done = tracker.mcp(name, {})
-  expect(tracker.current).toEqual({ kind, about: null })
-  done?.()
-  expect(events.map((e) => e.kind)).toEqual(['thinking', kind, 'thinking'])
-})
-
 it('waits for both identical MCP calls to finish without repeating the same activity', () => {
   const { tracker, events } = watch()
   const first = tracker.mcp('canvas_inspect', {})

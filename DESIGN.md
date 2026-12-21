@@ -480,7 +480,7 @@ inkshell/
 │       └── mock/                      # backend.ts, fixture.ts, board.json, index.html
 └── tests/
     └── e2e/
-        ├── study.spec.ts              # A whole turn, pointing, dictation, settings, setup, restart
+        ├── study.spec.ts              # A whole turn, pointing, settings, setup, restart
         ├── card.spec.ts               # The card stays put, shows one message, and glides into the whole conversation
         ├── safety.spec.ts             # The student's work survives whatever happens around it
         ├── desk.ts                    # The built app with an empty data folder, and a pen

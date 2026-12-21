@@ -25,7 +25,7 @@ export const canvasName: Record<Provider, (server: string) => string> = {
 }
 const calls: Record<Provider, (server: string) => string> = {
   antigravity: (server) => `call_mcp_tool(${canvasName.antigravity(server)}, ToolName, Arguments); search_web`,
-  claude: (server) => `${canvasName.claude(server)}, called directly; WebSearch`
+  claude: (server) => `${canvasName.claude(server)}, called directly; WebSearch, and WebFetch to read a page it found`
 }
 
 const toolSyntax = (provider: Provider, server: string) => `Tools: ${calls[provider](server)}. rect={x,y,width,height}; placement=hint|{x,y}; ? optional.

@@ -76,8 +76,9 @@ export const claude: AgentKind = {
     claudeCode: {
       options: {
         // A tutor, not a coding agent: it has no other tools, and asking for one is refused.
-        tools: ['WebSearch'],
-        allowedTools: ['WebSearch', 'mcp__' + server],
+        // Its search finds pages but hardly quotes them, unlike agy's, so it can also read one.
+        tools: ['WebSearch', 'WebFetch'],
+        allowedTools: ['WebSearch', 'WebFetch', 'mcp__' + server],
         // Nothing from the student's own setup: no CLAUDE.md, hooks, plugins or other servers.
         settingSources: [],
         strictMcpConfig: true,

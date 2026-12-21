@@ -21,7 +21,7 @@ function fields(value: unknown): Record<string, unknown> {
 }
 
 function toolKind(name: unknown) {
-  if (name === 'search_web' || name === 'WebSearch') return 'searching'
+  if (name === 'search_web' || name === 'WebSearch' || name === 'WebFetch') return 'searching'
   if (typeof name === 'string' && Object.hasOwn(kinds, name)) return kinds[name as CanvasToolName]
 }
 

@@ -108,8 +108,8 @@ it('opens a session that can only draw and search, at the chosen thinking level,
   const { meta } = all.find(({ method }) => method === 'session/new')!
   const name = /mcp__(.+?)__canvas_\*/.exec(meta!.systemPrompt)![1]
   expect(meta!.claudeCode.options).toMatchObject({
-    tools: ['WebSearch'],
-    allowedTools: ['WebSearch', 'mcp__' + name],
+    tools: ['WebSearch', 'WebFetch'],
+    allowedTools: ['WebSearch', 'WebFetch', 'mcp__' + name],
     settingSources: [],
     strictMcpConfig: true,
     title: 'Inkshell'
@@ -184,6 +184,7 @@ it('shows what Claude is doing, but only on this canvas', () => {
   call('1', 'mcp__inkshell-canvas-1__canvas_remove')
   call('2', 'mcp__inkshell-canvas-2__canvas_place', { label: 'RC curve', svg: '<svg/>' })
   call('3', 'WebSearch', { query: 'private' })
+  call('5', 'WebFetch', { url: 'https://private.example' })
   call('4', 'mcp__inkshell-canvas-2__canvas_place', { label: 'Decay', content: '$e^{-t}$' })
   expect(seen).toEqual([
     { kind: 'thinking', about: null },

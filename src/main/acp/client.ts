@@ -182,6 +182,7 @@ export class AcpClient {
   async settled() {
     const turns = [...this.sessions.values()].map((session) => session.settling)
     await Promise.allSettled([this.signingIn, this.starting, this.checking, ...this.preparing.values(), ...turns])
+    await Promise.all(this.closing.values())
   }
 
   private async find() {
@@ -500,6 +501,17 @@ export class AcpClient {
     await closed
   }
 
+  /** Another notebook may have been opened during the turn. It could not end this session then. */
+  private release(key: string, session: Session) {
+    if (!this.kind.isHeavy) return
+    const close = () => {
+      const isIdle = this.sessions.get(key) === session && !session.turn && !this.preparing.has(key)
+      if (isIdle && this.last().key !== key) void this.closeSession(key, session).catch(() => {})
+    }
+    if (session.settling) void session.settling.then(close)
+    else close()
+  }
+
   private async configure(session: Session, turn: Preferences) {
     for (const [configId, value] of [
       ['mode', 'default'],
@@ -549,6 +561,7 @@ export class AcpClient {
         } finally {
           session.turn = undefined
           session.tools = undefined
+          this.release(key, session)
         }
       } catch (error) {
         if (turn.signal.aborted || this.closed) throw error

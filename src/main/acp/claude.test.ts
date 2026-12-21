@@ -187,6 +187,25 @@ it('keeps one session open and resumes a notebook on return', async () => {
   expect(new Set((await calls()).flatMap(({ meta }) => (meta ? [JSON.stringify(meta)] : []))).size).toBe(1)
 })
 
+it('ends the session of a notebook that finished its reply after another was opened', async () => {
+  let open = 'one'
+  await client.close()
+  client = new AcpClient(claude, root, server, () => ({ ...target, key: open }), 2500)
+  await client.check()
+  const reply = client.run({ ...turn('wait'), persist: async () => {
+    // While the first is being answered, the student opens another.
+    open = 'two'
+    await client.warm()
+  } })
+  expect((await reply).text).toBe('Why?')
+  await vi.waitFor(async () => expect((await sessionCalls()).at(-1)).toEqual(['close', 'claude-1']))
+  expect(await sessionCalls()).toEqual([['new', undefined], ['new', undefined], ['prompt', 'claude-1'], ['close', 'claude-1']])
+  // The one in use keeps its session.
+  open = 'one'
+  await client.run(turn('hi', 'two', 'claude-2'))
+  expect((await sessionCalls()).slice(4)).toEqual([['prompt', 'claude-2'], ['close', 'claude-2']])
+})
+
 it('reopens the conversation after its session breaks', async () => {
   await expect(client.run(turn('break'))).rejects.toThrow('Internal error')
   expect((await client.run(turn('again', 'one', 'claude-1'))).text).toBe('Why?')

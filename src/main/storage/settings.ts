@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { open, readFile, rename, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { open, readFile, readdir, rename, unlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { Provider } from '../../shared/types'
 import { providerSchema, settingsSchema } from '../../shared/schemas'
@@ -19,6 +19,21 @@ export async function atomicWrite(path: string, data: string | Uint8Array) {
   } catch (error) {
     await unlink(tmp).catch(() => {})
     throw error
+  }
+}
+
+/**
+ * Removes what a crash left of writes to these files that never finished. Only names made by `atomicWrite`, and only
+ * beside the whole file they were meant to replace.
+ */
+export async function clearUnfinished(dir: string, files: string[]) {
+  const names = await readdir(dir)
+  for (const file of files) {
+    if (!names.includes(file)) continue
+    for (const name of names) {
+      const isOurs = name.startsWith(file + '.') && name.endsWith('.tmp')
+      if (isOurs && z.uuid().safeParse(name.slice(file.length + 1, -4)).success) await unlink(join(dir, name))
+    }
   }
 }
 
@@ -78,6 +93,7 @@ export class Settings {
   }
 
   async load() {
+    await clearUnfinished(dirname(this.path), ['settings.json']).catch(console.error)
     const result = schema.safeParse(upgrade(await readJson(this.path)))
     if (result.success) this.value = result.data
   }

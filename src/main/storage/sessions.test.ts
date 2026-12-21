@@ -81,6 +81,18 @@ it('survives corrupt files and ignores interrupted writes', async () => {
   await writeFile(path('scene.excalidraw'), '[')
   expect((await store.open(id)).scene).toBeNull()
 })
+it('clears what a crash left of unfinished writes, and nothing else', async () => {
+  await store.save(save(1))
+  const unfinished = [path(`scene.excalidraw.${randomUUID()}.tmp`), path(`meta.json.${randomUUID()}.tmp`), join(root, `settings.json.${randomUUID()}.tmp`)]
+  // Not named by the app, or beside no whole file that it could have been meant for.
+  const kept = [path('scene.excalidraw.tmp'), path('scene.excalidraw.mine.tmp'), path(`notes.${randomUUID()}.tmp`), path(`seen.json.${randomUUID()}.tmp`), path('scene.damaged-1.excalidraw')]
+  for (const file of [...unfinished, ...kept]) await writeFile(file, 'half')
+  store = new Sessions(root, trash)
+  await store.init()
+  for (const file of unfinished) await expect(readFile(file)).rejects.toThrow('ENOENT')
+  for (const file of kept) expect(await readFile(file, 'utf8')).toBe('half')
+  expect((await store.open(id)).scene).toBe(save(1).scene)
+})
 it('restores a removed book and trashes leftovers after a restart', async () => {
   await store.remove(id)
   expect(store.list()).toHaveLength(1)

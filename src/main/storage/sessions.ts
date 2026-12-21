@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { notebookIdSchema, previewSchema, providerSchema, sceneSchema, scrollSchema } from '../../shared/schemas'
 import type { Message, Notebook, NotebookSummary, Provider, RenameNotebook, SaveNotebook } from '../../shared/types'
 import { memorySchema, seenInk, type Memory } from '../acp/context'
-import { Settings, atomicWrite, readJson } from './settings'
+import { Settings, atomicWrite, clearUnfinished, readJson } from './settings'
 
 const metaSchema = z.object({
   id: notebookIdSchema,
@@ -27,6 +27,7 @@ const messageSchema = z.object({
   problems: z.array(z.string()).optional(),
   createdAt: z.number()
 })
+const notebookFiles = ['meta.json', 'scene.excalidraw', 'messages.json', 'seen.json']
 const emptyScene = JSON.stringify({
   type: 'excalidraw',
   version: 2,
@@ -167,6 +168,7 @@ export class Sessions {
       if (!entry.isDirectory() || !notebookIdSchema.safeParse(entry.name).success) continue
       try {
         this.books.set(entry.name, await this.readMeta(entry.name))
+        await clearUnfinished(this.path(entry.name, ''), notebookFiles)
       } catch (error) {
         console.error(error)
       }

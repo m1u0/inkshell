@@ -14,7 +14,7 @@ const override = process.env.INKSHELL_DATA_DIR
 if (override) app.setPath('userData', resolve(override))
 const devUrl = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
 const output = fileURLToPath(new URL('../', import.meta.url))
-const paper = () => (nativeTheme.shouldUseDarkColors ? '#17181B' : '#F7F6F2')
+const paper = () => (nativeTheme.shouldUseDarkColors ? '#181818' : '#F7F6F2')
 
 function windowBounds(saved?: Electron.Rectangle) {
   const area = (saved ? screen.getDisplayMatching(saved) : screen.getPrimaryDisplay()).workArea

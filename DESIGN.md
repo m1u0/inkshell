@@ -90,12 +90,13 @@ Every interface value lives in `styles/tokens.css`; main repeats only the ink, a
 
 | Token | Light Mode ("Warm Paper") | Dark Mode ("Graphite") |
 |---|---|---|
-| Canvas surface | `#F7F6F2` (soft archival off-white) | `#17181B` (deep neutral graphite, never pure black) |
+| Canvas surface | `#F7F6F2` (soft archival off-white) | `#181818` (deep neutral grey, never pure black) |
 | Dot grid | `rgba(30, 34, 43, 0.14)` at 24 board units | `rgba(255, 255, 255, 0.085)` at 24 board units |
 | Pills | Paper at 78% + light blur | Paper at 78% + light blur |
-| Card | `#FDFDFC` | `#1D1E22` |
-| Ink / quiet text | `#1E222B` / `#62676F` | `#ECEDEF` / `#A0A5AE` |
+| Card | `#FDFDFC` | `#1E1E1E` |
+| Ink / quiet text | `#1E222B` / `#62676F` | `#EDEDED` / `#A5A5A5` |
 | Hover / pressed wash | 5% / 9% of ink | 6% / 11% of white |
+| Tint | Warm | None. Only the pens and the tutor mark have color |
 | Tutor mark | Amber `#C07A00` | Stored as `#C07A00`, shown as a lighter amber (≈`#EDB24C`) through the dark filter |
 
 The board is always stored in light colors. Dark mode only recolors what is shown, so a notebook and the tutor's drawings never depend on the theme.

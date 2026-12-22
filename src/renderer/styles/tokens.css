@@ -170,11 +170,11 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #17181b;
-    --card: #1d1e22;
-    --ink: #ecedef;
-    --quiet: #a0a5ae;
-    --off: #565a61;
+    --paper: #181818;
+    --card: #1e1e1e;
+    --ink: #ededed;
+    --quiet: #a5a5a5;
+    --off: #5a5a5a;
     --dot: rgba(255, 255, 255, 0.085);
     --hover: rgba(255, 255, 255, 0.06);
     --wash: rgba(255, 255, 255, 0.11);

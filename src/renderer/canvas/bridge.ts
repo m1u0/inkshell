@@ -49,7 +49,7 @@ export async function runCommand(api: ExcalidrawImperativeAPI, request: CanvasRe
   switch (command.type) {
     case 'place': {
       const mark = sign(command.kind, command.label, command.content ?? command.figure?.svg ?? null, command.objectId)
-      return insertSvg(api, command, { ...mark, role: command.role }, roomOn(api, around))
+      return insertSvg(api, command, { ...mark, role: command.role }, roomOn(api, around, command.role === 'problem'))
     }
     case 'insert-elements':
       return insertElements(api, command, sign('elements', command.label, null, command.objectId), roomOn(api, around))
@@ -79,7 +79,8 @@ async function runCapture(api: ExcalidrawImperativeAPI, command: Insert<'capture
   return { ok: true, type: 'capture', image: area && (await capture(api, area, command)), board }
 }
 
-function roomOn(api: ExcalidrawImperativeAPI, around: Surroundings): Room {
+/** A new problem leaves room to answer the one before it. An explanation goes right under it, where a tutor would write it. */
+function roomOn(api: ExcalidrawImperativeAPI, around: Surroundings, problem = false): Room {
   const state = api.getAppState()
   const window = viewport(state)
   const top = amount('--row-bottom') / state.zoom.value
@@ -88,7 +89,7 @@ function roomOn(api: ExcalidrawImperativeAPI, around: Surroundings): Room {
     view: { ...window, y: window.y + top, height: window.height - top },
     marks: api.getSceneElements().map(element => {
       const box = boxOf(element)
-      return tutorMark(element)?.role === 'problem' ? { ...box, height: box.height + WRITING_ROOM } : box
+      return problem && tutorMark(element)?.role === 'problem' ? { ...box, height: box.height + WRITING_ROOM } : box
     }),
     card: card && screenToBoard(card, state)
   }
@@ -111,8 +112,8 @@ const svgUrl = (svg: string) =>
 function insertElements(api: ExcalidrawImperativeAPI, command: Insert<'insert-elements'>, mark: TutorMark, room: Room): CanvasResult {
   const elements = convertToExcalidrawElements(command.elements.map(skeleton))
   const box = union(elements.map(boxOf))!
-  // Exact coordinates are for annotating, so they are kept even over the student's work.
-  const spot = typeof command.placement === 'object' ? { ...command.placement, scale: 1 } : findSpot(box, command.placement, room)
+  // Shapes at exact coordinates are drawn onto the work, so they stay with it even under the card.
+  const spot = findSpot(box, command.placement, typeof command.placement === 'object' ? { ...room, card: null } : room)
   // Transform the measured group, including bound labels. Rebuilding smaller
   // skeletons would let Excalidraw reflow the text outside the chosen spot.
   const { scale } = spot

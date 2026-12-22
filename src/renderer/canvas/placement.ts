@@ -32,6 +32,10 @@ type Size = { width: number; height: number }
  * pans by itself. Only a full page sends it below the work.
  */
 export function findSpot(size: Size, placement: Placement, room: Room, problem = false): Spot {
+  // The tutor chose the exact spot, even over work. Only the card moves it, because the tutor is never told where that is.
+  if (typeof placement === 'object' && room.marks.length && !(room.card && overlaps({ ...size, ...placement }, room.card))) {
+    return { ...placement, scale: 1 }
+  }
   const view = grow(room.view, -PADDING / 2)
   const inView = room.marks.filter((m) => overlaps(m, room.view))
   const work = union(inView)
@@ -50,17 +54,20 @@ export function findSpot(size: Size, placement: Placement, room: Room, problem =
 
   const all = union(room.marks)
   const start = all ? bottom(all) : room.view.y
-  const x = work?.x ?? view.x
+  const x = work?.x ?? middle(view, size)
   let y = (problem ? Math.max(room.view.y, start) : start) + BELOW
   if (problem && room.card && overlaps({ ...size, x, y }, room.card)) y = bottom(room.card) + PADDING
   return { x, y, scale: 1 }
 }
 
+const middle = (view: Rect, { width }: Size) => Math.max(view.x, view.x + (view.width - width) / 2)
+
 function wishFor(placement: Placement, size: Size, view: Rect, work: Rect | null): { x: number; y: number } {
-  if (typeof placement === 'object') return placement
+  // With nothing to be beside, even exact coordinates mean nothing.
   if (!work || placement === 'center_viewport') {
-    return { x: view.x + (view.width - size.width) / 2, y: view.y + (view.height - size.height) / 2 }
+    return { x: middle(view, size), y: view.y + (view.height - size.height) / 2 }
   }
+  if (typeof placement === 'object') return placement
   if (placement === 'right_of_work') return { x: right(work) + BESIDE, y: Math.max(work.y, view.y + PADDING) }
   return { x: work.x, y: bottom(work) + BELOW }
 }
@@ -77,7 +84,7 @@ function sweep(from: { x: number; y: number }, size: Size, way: 'down' | 'right'
   }
 }
 
-/** The clear spot in view closest to where it wanted to go. */
+/** The clear spot in view closest to where it wanted to go. Work goes on to the right, so the left comes last. */
 function nearest(wish: { x: number; y: number }, size: Size, view: Rect, clear: (r: Rect) => boolean) {
   let best: { x: number; y: number } | null = null
   let least = Infinity
@@ -85,7 +92,7 @@ function nearest(wish: { x: number; y: number }, size: Size, view: Rect, clear: 
   const step = Math.max(STEP / 2, view.width / 80, view.height / 50)
   for (let y = view.y; y + size.height <= bottom(view); y += step) {
     for (let x = view.x; x + size.width <= right(view); x += step) {
-      const away = Math.hypot(x - wish.x, y - wish.y)
+      const away = Math.hypot(x - wish.x, y - wish.y) + (x < wish.x - step ? view.width : 0)
       if (away < least && clear({ x, y, ...size })) {
         best = { x, y }
         least = away

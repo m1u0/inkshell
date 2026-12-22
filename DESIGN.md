@@ -226,8 +226,9 @@ Inkshell computes placement in board units. Toolbar and card bounds are converte
   - `"below_work"` *(default for problems/follow-ups)*: 48 units below the visible work, left-aligned with it, leaving space for derivations.
   - `"right_of_work"`: 64 units to the right of the visible work (side-by-side reference equations or Bode sketches).
   - `"center_viewport"`: Centered in view (used on empty boards).
-  - `{ x: number, y: number }`: Exact world coordinates. Editable elements are kept there even over the student's work (for annotating); math and SVG start there and move to clear paper like a hint.
-- **Collision sweep:** Checks for clear space around the work (28 units) and the card (14 units). It steps down or right in 40-unit increments, then samples up to about 80 × 50 positions for a nearby opening. For a problem, the search includes 300 extra board units below the statement, reserved for handwriting. Other drawings can retry at 85% and 70% size. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
+  - `{ x: number, y: number }`: Exact world coordinates, for every tool, even over the student's work. The tutor decides what helps the student most. Only content that would be under the card moves to clear paper, because the tutor is never told where the card is.
+- **Empty board:** With no work to be beside, everything goes in the middle, whatever the coordinates, because the card usually rests on the left.
+- **Collision sweep:** Checks for clear space around the work (28 units) and the card (14 units). It steps down or right in 40-unit increments, then samples up to about 80 × 50 positions for a nearby opening, to the left only when there is none below or to the right. For a problem, the search includes 300 extra board units below the statement, reserved for handwriting, and leaves the same room under earlier problems. Everything else can go right under a problem, where a tutor would write it, and can retry at 85% and 70% size. Only when the view is full does it go below everything. The result says whether it is `fullyInView`.
 
 ### 5.3 Canvas Context Pipeline (Push + Pull)
 

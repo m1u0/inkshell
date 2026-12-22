@@ -15,6 +15,23 @@ test('centers a drawing on an empty board', () => {
   expect(place('below_work', { marks: [] })).toMatchObject({ x: 450, y: 341, scale: 1 })
 })
 
+test('is in the middle of an empty board, even if it asks for a corner or is too tall to leave writing room', () => {
+  expect(place({ x: 80, y: 60 }, { marks: [] })).toMatchObject({ x: 450, y: 341 })
+  expect(findSpot({ width: 700, height: 620 }, 'center_viewport', { view, marks: [], card: null }, true)).toMatchObject({ x: 250, scale: 1 })
+})
+
+test('goes left of the work only when there is no room on the right', () => {
+  const problem: Rect = { x: 450, y: 42, width: 300, height: 758 }
+  expect(place('below_work', { marks: [problem] }).x).toBeGreaterThan(750)
+  expect(place('below_work', { marks: [{ ...problem, width: 700 }] }).x).toBeLessThan(450)
+})
+
+test('goes exactly where the tutor says, even over work, unless the card would hide it', () => {
+  const card: Rect = { x: 14, y: 42, width: 340, height: 250 }
+  expect(place({ x: 420, y: 110 }, { card })).toMatchObject({ x: 420, y: 110, scale: 1 })
+  expect(overlaps(place({ x: 80, y: 60 }, { card }), card)).toBe(false)
+})
+
 test('goes just below the work, on the same left edge', () => {
   expect(place('below_work')).toMatchObject({ x: 400, y: 268 })
 })

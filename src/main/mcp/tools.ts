@@ -14,7 +14,7 @@ const label = z.string().trim().min(1).max(200).describe('Short name of this obj
 const place = {
   label: label.optional(),
   placement: placementSchema
-    .describe('Hint or top-left board coordinates (exact for elements, preferred for SVG and math). Defaults to below_work.')
+    .describe('Hint or exact top-left board coordinates. Defaults to below_work.')
     .optional()
 }
 // agy checks the advertised schema as draft 2020-12. The SDK emits tuples in

@@ -746,7 +746,9 @@ header[data-inking='true'] * {
 
 .card-lane:not([data-page='true']) .message {
   min-height: calc(var(--leading-talk) + var(--card-pad-y));
-  padding-bottom: 0;
+  /* The foot of a fraction on the last line hangs below it. */
+  padding-bottom: var(--rise);
+  margin-bottom: calc(-1 * var(--rise));
 }
 
 .card-lane[data-page='true'] .message {
@@ -807,14 +809,45 @@ header[data-inking='true'] * {
   margin: 0;
 }
 
-.message p + p {
+.message ul,
+.message ol {
+  margin: 0;
+  padding-left: var(--indent);
+}
+
+/* Wider than the card, they scroll sideways, like a formula. */
+.message pre,
+.message table {
+  display: block;
+  margin: 0;
+  overflow: auto hidden;
+  overflow-wrap: normal;
+  scrollbar-width: none;
+}
+
+.message :is(p, ul, ol, pre, table) + * {
   margin-top: var(--paragraph);
 }
 
-.message ul,
-.message ol {
-  margin: var(--paragraph) 0 0;
-  padding-left: var(--indent);
+.message table {
+  border-collapse: collapse;
+}
+
+.message th,
+.message td {
+  padding: var(--cell-pad-y) var(--cell-pad-x);
+  border-top: var(--cell-line) solid var(--wash);
+  text-align: left;
+  vertical-align: top;
+}
+
+.message th {
+  border: 0;
+  font-weight: 600;
+}
+
+.message :is(th, td):first-child {
+  padding-left: 0;
 }
 
 .message strong {
@@ -838,6 +871,10 @@ header[data-inking='true'] * {
 
 .message .katex-short {
   white-space: nowrap;
+}
+
+.message .katex-display > .katex:not(.katex-short) {
+  white-space: normal;
 }
 
 .message .after-math {

@@ -1,7 +1,7 @@
 import type { Nodes } from 'mdast'
 import { unified } from 'unified'
 import remarkParse from 'remark-parse'
-import remarkMath from 'remark-math'
+import { hideMath, readTutor } from '../../shared/markdown'
 import type { BoardRun } from '../../shared/types'
 import { parentPort } from 'node:worker_threads'
 import { mathjax } from 'mathjax-full/js/mathjax.js'
@@ -44,67 +44,84 @@ export function renderMath(latex: string, scale = 1, display = true) {
   adaptor.setAttribute(svgNode, 'width', String(width))
   adaptor.setAttribute(svgNode, 'height', String(height))
   adaptor.removeAttribute(svgNode, 'style')
-  const svg = adaptor.outerHTML(svgNode).replace(/currentColor/g, '#1E222B')
+  const svg = adaptor
+    .outerHTML(svgNode)
+    .replace(/currentColor/g, '#1E222B')
+    // MathJax leaves the rules in arrays and around boxes to a stylesheet, which a picture does not have.
+    .replace(/<(line|rect) data-(?=line|frame)/g, '<$1 stroke-width="70" fill="none" data-')
   if (/data-mml-node="merror"|<merror|href=|<script/i.test(svg))
     throw new Error('Invalid LaTeX or unsupported link')
   return { svg, width, height, baseline: -(top ?? 0) * 0.024 * scale }
 }
 
-const markdown = unified().use(remarkParse).use(remarkMath)
+const markdown = unified().use(remarkParse).use(readTutor)
 const plain = { bold: false, italic: false, code: false, heading: false }
 
 /** One capped worker job per placement, including every inline formula. Never emit HTML from Markdown. */
 export function renderContent(content: string): BoardRun[] {
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\p{Cs}]/u.test(content))
     throw new Error('Invalid character in content. Escape LaTeX backslashes in JSON.')
-  const runs: BoardRun[] = []
+  let runs: BoardRun[] = []
   let formulas = 0
   let bytes = 0
+  let indent = 0
   function newline(gap: number) {
     const last = runs.at(-1)
     if (!last) return
     if (last.type === 'break') last.gap = Math.max(last.gap, gap)
-    else runs.push({ type: 'break', gap })
+    else runs.push({ type: 'break', gap, indent })
   }
   function visit(node: Nodes, style = plain) {
     switch (node.type) {
-      case 'math':
-      case 'inlineMath': {
-        // remark treats same-line double dollars as inline math.
-        const start = node.position!.start.offset!
-        const display = node.type === 'math' || content.startsWith('$$', start)
-        let latex = node.value
-        if (node.type === 'math') {
-          // Use the parser's body so blockquote and list prefixes never become TeX.
-          // For $$x… on the opening line, preserve backslashes from the raw first line.
-          const source = content.slice(start, node.position!.end.offset)
-          if (!source.trimEnd().endsWith('$$')) throw new Error('Close display math with $$')
-          const opening = source.split(/\r?\n/, 1)[0]!.slice(2).trim()
-          latex = (opening + '\n' + node.value.replace(/\$\$\s*$/, '')).trim()
-        }
+      case 'formula': {
         if (++formulas > 80) throw new Error('Use at most 80 equations per placement')
-        const vector = renderMath(latex, display ? 1 : 20 / 24, display)
+        const vector = renderMath(node.value, node.display ? 1 : 20 / 24, node.display)
         bytes += vector.svg.length
         if (bytes > 4_000_000) throw new Error('Simplify the equations')
-        runs.push({ type: 'math', display, ...vector })
+        runs.push({ type: 'math', display: node.display, ...vector })
         return
       }
       case 'text':
-      case 'inlineCode':
-      case 'code':
-        runs.push({ type: 'text', ...style, code: node.type !== 'text', text: node.value })
-        if (node.type === 'code') newline(10)
+        if (node.value.includes('$$')) throw new Error('Close display math with $$')
+        runs.push({ type: 'text', ...style, text: node.value })
         return
+      case 'inlineCode':
+        runs.push({ type: 'text', ...style, code: true, text: node.value })
+        return
+      case 'code':
+        runs.push({ type: 'code', text: node.value })
+        return newline(10)
+      case 'table': {
+        const align = node.children[0]!.children.map((_, i) => node.align?.[i] ?? 'left')
+        const outer = runs
+        const rows = node.children.map((row) =>
+          align.map((_, i) => {
+            runs = []
+            if (row.children[i]) visit(row.children[i])
+            // A cell holds words, formulas and new lines, and no blocks.
+            return runs as Extract<BoardRun, { type: 'text' | 'math' | 'break' }>[]
+          })
+        )
+        runs = outer
+        runs.push({ type: 'table', align, rows })
+        return newline(10)
+      }
       case 'break':
         return newline(0)
       case 'thematicBreak':
         return newline(16)
-      case 'list':
+      case 'list': {
+        indent++
         node.children.forEach((item, i) => {
-          runs.push({ type: 'text', ...style, text: node.ordered ? (node.start ?? 1) + i + '. ' : '• ' })
+          runs.push({ type: 'marker', text: node.ordered ? (node.start ?? 1) + i + '.' : '•', indent })
           visit(item, style)
         })
+        indent--
+        // What comes next is not in this list.
+        const last = runs.at(-1)
+        if (last?.type === 'break') last.indent = indent
         return
+      }
       case 'heading':
         style = { ...style, bold: true, heading: true }
         break
@@ -122,7 +139,7 @@ export function renderContent(content: string): BoardRun[] {
     if ('children' in node) for (const child of node.children) visit(child, style)
     if (node.type === 'paragraph' || node.type === 'heading') newline(10)
   }
-  visit(markdown.parse(content))
+  visit(markdown.runSync(markdown.parse(hideMath(content))) as Nodes)
   if (runs.at(-1)?.type === 'break') runs.pop()
   if (!runs.length) throw new Error('Supply visible text or math')
   return runs

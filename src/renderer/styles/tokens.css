@@ -86,6 +86,9 @@
   --bubble-radius: 19px;
   --paragraph: 10px;
   --indent: 1.2em;
+  --cell-pad-y: 4px;
+  --cell-pad-x: 8px;
+  --cell-line: 1px;
   --reply-gap: 8px;
   --reply-edge: 8px;
   --send: 28px;

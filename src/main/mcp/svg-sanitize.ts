@@ -142,6 +142,8 @@ export function sanitizeSvg(source: string, requestedWidth?: number) {
       properties.set('width', String(width))
       properties.set('height', String(height))
       properties.set('fill', ink)
+      // Labels that name no font look like the rest of the board.
+      properties.set('font-family', 'Helvetica Neue, Arial, sans-serif')
     }
     for (const [key, raw] of Object.entries(node[':@'] ?? {})) {
       const name = key.slice(2)

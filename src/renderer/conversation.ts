@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FENCE, HEAD, WHOLE } from '../shared/markdown'
 import type { Activity, Message, Notebook, TurnRequest, TutorErrorKind } from '../shared/types'
 import { isLong } from './components/card-width'
 import { amount } from './styles/tokens'
@@ -159,8 +160,27 @@ function resume(notebook: Notebook): Live | null {
   return last?.author === 'student' ? { turnId: last.id, text: '', activity: STARTING, done: null, error: 'unanswered' } : null
 }
 
-/** What can be shown of a reply that is still arriving: everything before a formula that has not closed yet. */
-export const settled = (text: string): string => ((text.match(/\$/g)?.length ?? 0) % 2 ? text.slice(0, text.lastIndexOf('$')) : text)
+const finished = new RegExp(`${FENCE}|${HEAD}(?=\\n)(?:\\n[ \\t]*\\|[^\\n]*(?=\\n))*|${WHOLE}`, 'g')
+/** Where something starts that has not closed yet: a formula, code, bold words, a link, or the first lines of a table. */
+const unfinished = new RegExp(
+  [
+    /\$\$[^]*$/,
+    /\\(?:[[(][^]*)?$/,
+    // A number and then a word is a price, and nothing will close it.
+    /\$(?!\d[\d.,]*[^\s\\$]*\s+[a-z]{2})(?:(?!\n\s*\n)[^])*$/,
+    /`(?:(?!\n\s*\n)[^])*$/,
+    /\*(?:\*(?!\s)[^*\n]*\*?)?$/,
+    /\[[^\]\n]*(?:\](?:\([^)\s]*)?)?$/,
+    /(?<=^|\n)[ \t]*\|[^\n]*(?:\n[ \t|:-]*)?$/
+  ].map(({ source }) => source).join('|'),
+  'i'
+)
+/** What can be shown of a reply that is still arriving, so that nothing appears half-written and then changes. */
+export function settled(text: string): string {
+  const at = text.replace(finished, (all) => (/^\\.$/.test(all) ? '\\.' : all.replace(/[^\n]/g, '.'))).search(unfinished)
+  return at < 0 ? text : text.slice(0, at)
+}
 
-/** Words with the space after them. Math stays whole, so half a formula never flashes by. */
-export const pieces = (text: string): string[] => text.match(/\s*(?:\$\$[\s\S]*?\$\$|\$[^$\n]+\$|\S)(?:\$[^$\n]+\$|[^\s$])*\s*/g) ?? []
+const piece = new RegExp(`\\s*(?:${HEAD}|${WHOLE}|\\S)+\\s*`, 'g')
+/** Words with the space after them. What means nothing by halves stays whole, so half a formula never flashes by. */
+export const pieces = (text: string): string[] => text.match(piece) ?? []

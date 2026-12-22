@@ -158,10 +158,24 @@ export const elementSkeletonSchema = z.discriminatedUnion('type', [
 const vectorSchema = z.object({ svg: z.string(), width: finite.positive(), height: finite.positive() })
 
 /** A small typesetting vocabulary. Only the worker produces formula markup. */
-export const runSchema = z.discriminatedUnion('type', [
+const phrasing = [
   z.object({ type: z.literal('text'), text: z.string(), bold: z.boolean(), italic: z.boolean(), code: z.boolean(), heading: z.boolean() }),
   vectorSchema.extend({ type: z.literal('math'), display: z.boolean(), baseline: finite }),
-  z.object({ type: z.literal('break'), gap: finite.nonnegative() })
+  /** `indent` is how many lists the next line is in. */
+  z.object({ type: z.literal('break'), gap: finite.nonnegative(), indent: z.int().nonnegative() })
+] as const
+export const runSchema = z.discriminatedUnion('type', [
+  ...phrasing,
+  /** The bullet or number of a list item. */
+  z.object({ type: z.literal('marker'), text: z.string(), indent: z.int().positive() }),
+  z.object({ type: z.literal('code'), text: z.string() }),
+  z.object({
+    type: z.literal('table'),
+    /** One for each column. */
+    align: z.array(z.enum(['left', 'center', 'right'])),
+    /** The first is the head. */
+    rows: z.array(z.array(z.array(z.discriminatedUnion('type', phrasing))))
+  })
 ])
 
 /** Work main asks the renderer to do on the live board, usually on behalf of a tutor tool call. */

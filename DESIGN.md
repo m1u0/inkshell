@@ -127,7 +127,7 @@ There is one text box and two ways to fill it: typing, or (recommended) dictatio
 - **Sending:** Nothing sends itself. Typed, pasted and dictated text all wait for `Enter` (`Shift+Enter` for a new line) or the send button beside the words. With an empty reply, `Enter` or the same button sends new handwriting or a pointing loop for review, when there is any. Pausing while writing never sends a turn. `Esc` stops the tutor.
 - **One button:** A single button sends while composing and stops while the tutor answers. It is a return symbol in the card's bottom right corner: flat and faint when there is nothing to send, and in a solid ink circle when there are words or new work on the board. Nothing else on the card is solid.
 - **`Esc`, in order:** closes a menu, clears the selection, collapses the page, and only then stops the tutor, and only if the reply is empty.
-- **Never in the way of the pen:** While the tutor is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
+- **Never in the way of the pen:** While the tutor is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula, bold words, a link or the head of a table never shows half-written.
 - **No attachment controls:** What the tutor sees is decided automatically (Section 5.3), so there is nothing to toggle.
 
 ### 3.7 The Tutor Card
@@ -287,7 +287,7 @@ Hosted in-process inside Electron Main on `127.0.0.1:<random-port>` using `@mode
 | Tool | Parameters | Behavior & Return Value |
 |---|---|---|
 | `canvas_inspect` | `scope: "viewport" \| "full" \| "region"`, `region?: { x, y, width, height }` | Captures the requested world area as PNG and returns the image block + layout header (viewport, tutor objects, pixel-to-board mapping). |
-| `canvas_place` | `content?`, `svg?`, `label?`, `width?`, `placement?`, `role?: problem \| note \| figure` | Requires content or SVG. The worker parses Markdown and renders `$…$` and `$$…$$` with MathJax. Main rebuilds diagrams from the SVG allowlist. The renderer measures and wraps the text and places both as one vector image. Width controls the text column or scales a standalone diagram or equation. A lone display defaults to 24 board units per em. Content defaults to a note and SVG alone to a figure. |
+| `canvas_place` | `content?`, `svg?`, `label?`, `width?`, `placement?`, `role?: problem \| note \| figure` | Requires content or SVG. The worker parses Markdown, with tables, nested lists, code and a new line wherever the tutor starts one, and renders `$…$`, `$$…$$`, `\(…\)` and `\[…\]` with MathJax. Main rebuilds diagrams from the SVG allowlist. The renderer measures and wraps the text and places both as one vector image. Width controls the text column, which only code and wide tables may exceed, or scales a standalone diagram or equation. A lone display defaults to 24 board units per em. Content defaults to a note and SVG alone to a figure. |
 | `canvas_insert_elements` | `elements: ElementSkeleton[]`, `label?: string`, `placement?: Placement` | Converts a strict subset of skeletons (`rectangle`, `ellipse`, `diamond`, `arrow`, `line`, `text`, in `ink` or `mark`) into real editable Excalidraw shapes, grouped. Great for block diagrams, labeled arrows, and annotations. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
 | `canvas_highlight` | `target: { x, y, width, height }`, `style?: "circle" \| "underline" \| "box"`, `label?: string` | Draws a hand-drawn amber loop, underline, or box around an exact term, removing highlights from earlier turns. Returns `{ objectId, elementIds, bounds, fullyInView, replacedObjectIds }`. |
 | `canvas_remove` | `objectId: string` | Removes a previously placed **tutor-authored** object by `objectId`. The reserved ID `selection` removes only unchanged student strokes selected for this turn. |
@@ -374,13 +374,14 @@ Notebooks are titled from the student's first words until renamed.
 - **Desktop & Build:** `electron`, `electron-vite`, `vite`, `typescript`, `electron-builder`
 - **UI:** `react` (18), `react-dom`. Plain CSS with tokens and hand-drawn inline icons; no CSS framework or icon library
 - **Canvas:** `@excalidraw/excalidraw` (`0.18.1`)
-- **Math:** `katex` (`0.16`, the version `rehype-katex` uses) for the card, through `react-markdown` + `remark-math` + `rehype-katex`; `mathjax-full` for LaTeX → SVG on the board
+- **Math:** `katex` (`0.16`, the version `rehype-katex` uses) for the card, through `react-markdown` + `rehype-katex`; `mathjax-full` for LaTeX → SVG on the board
+- **Markdown:** `remark-parse` for the board and `react-markdown` for the card, both with `shared/markdown.ts` and the table parts of `remark-gfm` (`micromark-extension-gfm-table`, `mdast-util-gfm-table`)
 - **Protocol & Validation:** `@modelcontextprotocol/sdk`, `zod`, `fast-xml-parser` (SVG allowlist)
 - **Tests:** `vitest`, `@playwright/test`
 
 ### Rules
 
-- `main` and `renderer` never import each other. `shared` is the contract between them: types, channel names and validation schemas, with no logic and no imports from either side.
+- `main` and `renderer` never import each other. `shared` is the contract between them: types, channel names and validation schemas, with no imports from either side. Its one piece of logic is how the tutor's Markdown is read, so that the card and the board always agree.
 - Every color, size, radius, shadow and timing is in `styles/tokens.css`. Components never use values of their own. A color close to an existing one is the existing one.
 - The board is always stored in light colors. Dark mode only recolors what is shown, so a notebook and the tutor's pictures never depend on the theme.
 - A board crosses between the processes as text, never as objects, so a full notebook does not stall the pen.
@@ -430,6 +431,7 @@ inkshell/
 │   ├── shared/
 │   │   ├── types.ts                   # What main and renderer say to each other
 │   │   ├── schemas.ts                 # Validation for everything that crosses over
+│   │   ├── markdown.ts                # The tutor's Markdown: formulas, money, tables, new lines
 │   │   └── channels.ts                # IPC channel names
 │   └── renderer/
 │       ├── index.html, main.tsx

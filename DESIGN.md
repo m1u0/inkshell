@@ -127,7 +127,7 @@ There is one text box and two ways to fill it: typing, or (recommended) dictatio
 - **Sending:** Nothing sends itself. Typed, pasted and dictated text all wait for `Enter` (`Shift+Enter` for a new line) or the send button beside the words. With an empty reply, `Enter` or the same button sends new handwriting or a pointing loop for review, when there is any. Pausing while writing never sends a turn. `Esc` stops the tutor.
 - **One button:** A single button sends while composing and stops while the tutor answers. It is a return symbol in the card's bottom right corner: flat and faint when there is nothing to send, and in a solid ink circle when there are words or new work on the board. Nothing else on the card is solid.
 - **`Esc`, in order:** closes a menu, clears the selection, collapses the page, and only then stops the tutor, and only if the reply is empty.
-- **Never in the way of the pen:** While the tutor is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula, bold words, a link or the head of a table never shows half-written.
+- **Never in the way of the pen:** While the tutor is thinking, you can keep writing without a single dropped stroke. Its reply and drawings wait until the pen has been up for a moment; the reply then appears a word at a time, and a formula never shows half-written.
 - **No attachment controls:** What the tutor sees is decided automatically (Section 5.3), so there is nothing to toggle.
 
 ### 3.7 The Tutor Card

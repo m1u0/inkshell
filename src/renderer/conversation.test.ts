@@ -18,8 +18,8 @@ test('holds back a formula until it closes', () => {
   expect(settled('So $x = 2$ and')).toBe('So $x = 2$ and')
 })
 
-test('nothing appears half-written, and nothing shown is taken back', () => {
-  const reply = 'A has **\\$6,664** and B **$6,662**, as $1.004^{12} \\approx 1.049$ and \\(b < 1\\).\n\n| Year | $A$ |\n|---|---|\n| 1 | $5 |\n\nSee [this](https://example.com) or `a $ b`: $$x$$ It costs $5 a month.'
+test('no formula appears half-written, and nothing shown is taken back', () => {
+  const reply = 'A has \\$6,664 and B $6,662, as $1.004^{12} \\approx 1.049$ and \\(b < 1\\). Then:\n\n$$\\begin{aligned}\nx &= 1 \\\\\ny &= 2\n\\end{aligned}$$\n\nIt costs $5 a month.'
   const host = document.createElement('div')
   let before = ''
   for (let i = 1; i <= reply.length; i++) {
@@ -28,7 +28,7 @@ test('nothing appears half-written, and nothing shown is taken back', () => {
     before = arrived
     const words = pieces(arrived)
     host.innerHTML = renderToStaticMarkup(createElement(MessageText, { text: words.slice(0, -1).join('') }))
-    for (const element of host.querySelectorAll('.katex, code')) element.remove()
-    expect(host.textContent).not.toMatch(/[*|\\[]|\$(?!\d)/)
+    for (const element of host.querySelectorAll('.katex')) element.remove()
+    expect(host.textContent).not.toMatch(/[\\&]|\$(?!\d)/)
   }
 })

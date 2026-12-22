@@ -18,7 +18,7 @@ declare module 'mdast' {
   }
 }
 
-export const FENCE = /`{3,}[^]*?(?:`{3,}|$)/.source
+const FENCE = /`{3,}[^]*?(?:`{3,}|$)/.source
 const SPAN = /(?<!`)(?:`(?!`)(?:(?!\n\s*\n)[^`])+`|``(?!`)(?:(?!\n\s*\n)[^])+?``)(?!`)/.source
 /** Anything on the way to the closing dollar of an inline formula. It never runs into the next paragraph. */
 const TEX = /(?:\\[^]|[^$\\\n]|\n(?!\s*\n))/.source
@@ -38,16 +38,8 @@ const math = (group: '(' | '(?:') =>
 const ESCAPE = /\\[^([]/.source
 const ANY = new RegExp([FENCE, SPAN, ESCAPE, math('(')].join('|'), 'g')
 
-/** The head of a table and the line under it. Without both there is no table. */
-export const HEAD = /(?<=^|\n)[ \t]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-[-:| \t]*(?=\n|$)/.source
-/** What means nothing by halves: a formula, a stretch of code, bold words or a link. */
-export const WHOLE = [
-  SPAN,
-  ESCAPE,
-  math('(?:'),
-  /\*\*(?=\S)[^*\n]+\*\*/.source,
-  /\[[^\]\n]+\]\([^)\s]*\)/.source
-].join('|')
+/** A formula or an escaped sign, which mean nothing by halves. */
+export const WHOLE = ESCAPE + '|' + math('(?:')
 
 // Markdown would take a formula apart: its stars, bars, backslashes and line breaks mean something else there.
 // Until the text is parsed, each formula is one long word of letters that mean nothing.

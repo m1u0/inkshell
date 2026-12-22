@@ -97,9 +97,9 @@ Every interface value lives in `styles/tokens.css`; main repeats only the ink, a
 | Ink / quiet text | `#1E222B` / `#63676E` | `#EDEDED` / `#A5A5A5` |
 | Hints and what is off | `#B3B4B8` | `#666666` |
 | Hover / selected / pressed | 5% / 9% / 14% of ink | The same |
-| Pens | Blue `#2B5CC4`, red `#B9382F`, green `#1E8457`, purple `#87359F` | `#7EB0F6`, `#FAA199`, `#84CC9C`, `#C499E7` |
+| Pens | Blue `#1B6DDA`, red `#CA3134`, green `#1E8457`, purple `#9B47B3` | `#85B5FE`, `#FA9D95`, `#9BCA88`, `#BF90E0` |
 | Tint | Paper barely warm, ink and its greys faintly blue | None. Only the pens and the tutor mark have color |
-| Tutor mark | Amber `#C07A00` | Stored as `#C07A00`, shown as a lighter amber (`#D49D3A`) through the dark filter |
+| Tutor mark | Amber `#C07A00` | Stored as `#C07A00`, shown as a lighter amber (`#D39A16`) through the dark filter |
 
 The board is always stored in light colors. Dark mode only recolors what is shown, so a notebook and the tutor's drawings never depend on the theme.
 

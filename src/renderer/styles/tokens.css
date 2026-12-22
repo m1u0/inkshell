@@ -7,10 +7,10 @@
      the matrix in canvas/DarkInk.tsx, so a saved notebook never depends on the theme. */
   --board-paper: #f9f8f6;
   --board-ink: #1e222b;
-  --board-blue: #2b5cc4;
-  --board-red: #b9382f;
+  --board-blue: #1b6dda;
+  --board-red: #ca3134;
   --board-green: #1e8457;
-  --board-purple: #87359f;
+  --board-purple: #9b47b3;
   --board-mark: #c07a00;
   --board-wash: rgba(232, 160, 20, 0.17);
   --board-soft: rgba(30, 34, 43, 0.09);
@@ -176,11 +176,11 @@
     --quiet: #a5a5a5;
     --off: #666666;
     --dot: var(--wash);
-    /* These and the tutor's mark, #d49d3a, are equally light and equally strong. */
-    --pen-blue: #7eb0f6;
-    --pen-red: #faa199;
-    --pen-green: #84cc9c;
-    --pen-purple: #c499e7;
+    /* These and the tutor's mark, #d39a16, are close to equally light and equally strong. */
+    --pen-blue: #85b5fe;
+    --pen-red: #fa9d95;
+    --pen-green: #9bca88;
+    --pen-purple: #bf90e0;
     --shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.24), 0 6px 20px rgba(0, 0, 0, 0.24);
     --canvas-filter: url(#dark-ink);
   }

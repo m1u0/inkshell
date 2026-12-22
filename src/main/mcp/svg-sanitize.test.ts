@@ -18,7 +18,7 @@ it('normalizes dimensions, references and ink without rasterizing', () => {
   expect(art.svg).not.toContain('currentColor')
   expect(sanitizeSvg('<svg width="10px" height="30"/>').svg).toContain('viewBox="0 0 10 30"')
 })
-it.each(['white', '#fff', '#F7F6F2', '#fffafa', 'rgb(250, 247, 237)'])(
+it.each(['white', '#fff', '#F9F8F6', '#fffafa', 'rgb(250, 247, 237)'])(
   'leaves paper transparent for %s',
   (color) => {
     const art = sanitizeSvg(wrap('<rect width="100%" height="100%"/><circle fill="' + color + '"/>'))

@@ -1,6 +1,6 @@
 import { PEN_COLORS, PEN_WIDTHS, type PenColor, type PenWidth } from '../canvas/ink'
 
-const COLOR_NAMES: Record<PenColor, string> = { ink: 'Graphite', blue: 'Blue', red: 'Red' }
+const COLOR_NAMES: Record<PenColor, string> = { ink: 'Graphite', blue: 'Blue', red: 'Red', green: 'Green', purple: 'Purple' }
 const WIDTH_NAMES: Record<PenWidth, string> = { fine: 'Fine', medium: 'Medium', bold: 'Bold' }
 
 interface Props {

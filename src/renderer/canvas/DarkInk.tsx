@@ -1,12 +1,13 @@
 /**
  * The board is always stored in light colors. In dark mode this matrix recolors the canvas.
- * It is the one affine map that sends board ink, blue, red and amber exactly to their
- * dark values; everything between them, such as a tutor's diagram, follows along.
+ * It sends ink exactly to its dark value and is the closest affine map that makes the four
+ * pens and the tutor's amber equally light and strong. The dark --pen-* tokens are its results.
+ * Everything between them, such as a tutor's diagram, follows along.
  */
 const DARK_INK = [
-  [0.20999, -0.58681, -0.40977, 0, 1.05205],
-  [-0.52907, 0.11563, -0.3845, 0, 1.04108],
-  [-0.49821, -0.70384, 0.42679, 0, 1.0099],
+  [0.22609, -0.88864, -0.40553, 0, 1.08775],
+  [-0.44962, -0.21331, -0.27588, 0, 1.05629],
+  [-0.40647, -1.04109, 0.49104, 0, 1.03232],
   [0, 0, 0, 1, 0]
 ] as const
 

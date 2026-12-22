@@ -1,9 +1,9 @@
 import { amount, token } from '../styles/tokens'
 
-export type PenColor = 'ink' | 'blue' | 'red'
+export type PenColor = 'ink' | 'blue' | 'red' | 'green' | 'purple'
 export type PenWidth = 'fine' | 'medium' | 'bold'
 
-export const PEN_COLORS: readonly PenColor[] = ['ink', 'blue', 'red']
+export const PEN_COLORS: readonly PenColor[] = ['ink', 'blue', 'red', 'green', 'purple']
 export const PEN_WIDTHS: readonly PenWidth[] = ['fine', 'medium', 'bold']
 
 export const boardColor = (color: PenColor | 'mark' | 'wash' | 'paper' | 'soft'): string => token(`--board-${color}`)

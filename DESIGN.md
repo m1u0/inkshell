@@ -81,7 +81,7 @@ Expanded, the card glides into a centered conversation page (`620px` wide) while
 Excalidraw's default web UI contains welcome banners, hamburger menus, GitHub links, help dialogs, library browsers, and footer clutter that break native immersion. Inkshell:
 
 - Disables built-in web chrome via `UIOptions` and turns off its single-letter shortcuts, its own paste handling, and file drops (a dropped file would replace the student's board).
-- Hides all of Excalidraw's interface via scoped CSS (`excalidraw-skin.css`). Inkshell's own top row replaces the toolbar, and a small pen menu replaces the properties panel: ink, blue or red, in fine, medium or bold.
+- Hides all of Excalidraw's interface via scoped CSS (`excalidraw-skin.css`). Inkshell's own top row replaces the toolbar, and a small pen menu replaces the properties panel: ink, blue, red, green or purple, in fine, medium or bold.
 - Opens every notebook in Freedraw, including when Excalidraw finishes loading late and would otherwise fall back to its selection tool.
 
 ### 3.4 Color Palettes
@@ -90,14 +90,16 @@ Every interface value lives in `styles/tokens.css`; main repeats only the ink, a
 
 | Token | Light Mode ("Warm Paper") | Dark Mode ("Graphite") |
 |---|---|---|
-| Canvas surface | `#F7F6F2` (soft archival off-white) | `#181818` (deep neutral grey, never pure black) |
-| Dot grid | `rgba(30, 34, 43, 0.14)` at 24 board units | `rgba(255, 255, 255, 0.085)` at 24 board units |
+| Canvas surface | `#F9F8F6` (natural white, a trace of warmth) | `#181818` (deep neutral grey, never pure black) |
+| Dot grid | 14% of ink at 24 board units | 9% of ink at 24 board units |
 | Pills | Paper at 78% + light blur | Paper at 78% + light blur |
-| Card | `#FDFDFC` | `#1E1E1E` |
-| Ink / quiet text | `#1E222B` / `#62676F` | `#EDEDED` / `#A5A5A5` |
-| Hover / pressed wash | 5% / 9% of ink | 6% / 11% of white |
-| Tint | Warm | None. Only the pens and the tutor mark have color |
-| Tutor mark | Amber `#C07A00` | Stored as `#C07A00`, shown as a lighter amber (≈`#EDB24C`) through the dark filter |
+| Card | `#FFFFFF` | `#212121` |
+| Ink / quiet text | `#1E222B` / `#63676E` | `#EDEDED` / `#A5A5A5` |
+| Hints and what is off | `#B3B4B8` | `#666666` |
+| Hover / selected / pressed | 5% / 9% / 14% of ink | The same |
+| Pens | Blue `#2B5CC4`, red `#B9382F`, green `#1E8457`, purple `#87359F` | `#7EB0F6`, `#FAA199`, `#84CC9C`, `#C499E7` |
+| Tint | Paper barely warm, ink and its greys faintly blue | None. Only the pens and the tutor mark have color |
+| Tutor mark | Amber `#C07A00` | Stored as `#C07A00`, shown as a lighter amber (`#D49D3A`) through the dark filter |
 
 The board is always stored in light colors. Dark mode only recolors what is shown, so a notebook and the tutor's drawings never depend on the theme.
 
